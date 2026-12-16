@@ -1,8 +1,9 @@
-[gd_scene load_steps=21 format=3 uid="uid://b8pantheonlane01"]
+[gd_scene load_steps=22 format=3 uid="uid://b8pantheonlane01"]
 
 [ext_resource type="Script" path="res://scripts/battle_arena.gd" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/base.gd" id="2_base"]
 [ext_resource type="Script" path="res://scripts/scenery.gd" id="3_scenery"]
+[ext_resource type="Script" path="res://scripts/match_hud.gd" id="4_match_hud"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_Lane"]
 albedo_color = Color(0.55, 0.5, 0.42, 1)
@@ -291,76 +292,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-
-[node name="WaveLabel" type="Label" parent="UI/MatchHud"]
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -320.0
-offset_top = 8.0
-offset_right = 320.0
-offset_bottom = 36.0
-grow_horizontal = 2
-theme_override_colors/font_color = Color(1, 0.95, 0.8, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.7)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
-theme_override_font_sizes/font_size = 18
-horizontal_alignment = 1
-text = "Wave 1 — 29.0s   |   P2: Adaptive CPU [Tab]"
-
-[node name="P1Panel" type="Label" parent="UI/MatchHud"]
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 12.0
-offset_top = -250.0
-offset_right = 460.0
-offset_bottom = -8.0
-grow_vertical = 0
-theme_override_colors/font_color = Color(1, 0.82, 0.72, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
-theme_override_font_sizes/font_size = 12
-text = "P1 Kataragama"
-
-[node name="P2Panel" type="Label" parent="UI/MatchHud"]
-layout_mode = 1
-anchors_preset = 2
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -460.0
-offset_top = -250.0
-offset_right = -12.0
-offset_bottom = -8.0
-grow_horizontal = 0
-grow_vertical = 0
-theme_override_colors/font_color = Color(0.78, 0.92, 0.95, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
-theme_override_font_sizes/font_size = 12
-horizontal_alignment = 2
-text = "P2 Vibhishana"
-
-[node name="HelpLabel" type="Label" parent="UI"]
-offset_left = 12.0
-offset_top = 40.0
-offset_right = 1100.0
-offset_bottom = 100.0
-theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.65)
-theme_override_constants/shadow_offset_x = 1
-theme_override_constants/shadow_offset_y = 1
-theme_override_font_sizes/font_size = 13
-text = "P1 W/S select  |  P2 Up/Down select (CPU)
-SPEED 1x (F1–F6)  |  N next wave  |  Tab P2 mode
-Scroll zoom  |  A/D pan when zoomed"
+script = ExtResource("4_match_hud")
 
 [node name="VictoryLayer" type="Control" parent="UI"]
 visible = false

@@ -43,10 +43,7 @@ const SPAWN_STAGGER: float = 0.12
 @onready var _summary_body: Label = $UI/VictoryLayer/SummaryBody
 @onready var _footer_label: Label = $UI/VictoryLayer/FooterLabel
 @onready var _copied_toast: Label = $UI/VictoryLayer/CopiedToast
-@onready var _help_label: Label = $UI/HelpLabel
-@onready var _wave_label: Label = $UI/MatchHud/WaveLabel
-@onready var _p1_panel: Label = $UI/MatchHud/P1Panel
-@onready var _p2_panel: Label = $UI/MatchHud/P2Panel
+@onready var _match_hud: MatchHud = $UI/MatchHud
 
 var _match_stats: MatchStats = MatchStats.new()
 var _copied_toast_timer: float = 0.0
@@ -63,6 +60,8 @@ var _left_god_id: String = "sri_lankan_kataragama"
 var _right_god_id: String = "sri_lankan_vibhishana"
 var _left_god_name: String = "Kataragama"
 var _right_god_name: String = "Vibhishana"
+var _left_accent: String = "#c9382b"
+var _right_accent: String = "#e0c26b"
 var _match_mode: String = "vs_cpu"
 
 var _wave_number: int = 1
@@ -96,9 +95,10 @@ func _ready() -> void:
 	_match_stats.set_side_names(_left_god_name, _right_god_name)
 	_victory_layer.visible = false
 	_copied_toast.visible = false
+	if _match_hud:
+		_match_hud.p1_unit_selected.connect(_on_p1_unit_selected)
 	_set_time_scale(1.0)
 	_refresh_match_hud()
-	_refresh_help_label()
 
 
 func _apply_match_config() -> void:
@@ -113,6 +113,8 @@ func _apply_match_config() -> void:
 	var right_god: Dictionary = DataLoader.get_god(_right_god_id)
 	_left_god_name = String(left_god.get("display_name", _left_god_id))
 	_right_god_name = String(right_god.get("display_name", _right_god_id))
+	_left_accent = String(left_god.get("accent_color", "#c9382b"))
+	_right_accent = String(right_god.get("accent_color", "#e0c26b"))
 
 
 func _exit_tree() -> void:
@@ -185,6 +187,10 @@ func _input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			_return_to_main_menu()
 			get_viewport().set_input_as_handled()
+		KEY_H:
+			if _match_hud:
+				_match_hud.toggle_controls()
+			get_viewport().set_input_as_handled()
 		KEY_M:
 			if _battle_over:
 				_return_to_main_menu()
@@ -211,7 +217,6 @@ func _input(event: InputEvent) -> void:
 				# Arrow select always works; switches P2 to human if CPU was on.
 				if _p2_is_cpu:
 					_p2_is_cpu = false
-					_refresh_help_label()
 				_cycle_selection(false, -1)
 				_refresh_match_hud()
 				get_viewport().set_input_as_handled()
@@ -219,7 +224,6 @@ func _input(event: InputEvent) -> void:
 			if not _battle_over and _match_mode != "cpu_vs_cpu":
 				if _p2_is_cpu:
 					_p2_is_cpu = false
-					_refresh_help_label()
 				_cycle_selection(false, 1)
 				_refresh_match_hud()
 				get_viewport().set_input_as_handled()
@@ -227,7 +231,6 @@ func _input(event: InputEvent) -> void:
 			if not _battle_over and _match_mode != "cpu_vs_cpu":
 				_p2_is_cpu = not _p2_is_cpu
 				_refresh_match_hud()
-				_refresh_help_label()
 				get_viewport().set_input_as_handled()
 		KEY_N:
 			if not _battle_over and not _wave_resolving:
@@ -237,10 +240,6 @@ func _input(event: InputEvent) -> void:
 
 func _disable_hud_focus() -> void:
 	for node: Node in [
-		_help_label,
-		_wave_label,
-		_p1_panel,
-		_p2_panel,
 		_victory_layer,
 		_victory_label,
 		_summary_body,
@@ -249,9 +248,8 @@ func _disable_hud_focus() -> void:
 	]:
 		if node is Control:
 			(node as Control).focus_mode = Control.FOCUS_NONE
-	var match_hud: Node = get_node_or_null("UI/MatchHud")
-	if match_hud is Control:
-		(match_hud as Control).focus_mode = Control.FOCUS_NONE
+	if _match_hud:
+		_match_hud.focus_mode = Control.FOCUS_NONE
 	var hp_bars: Node = get_node_or_null("UI/HpBars")
 	if hp_bars is Control:
 		(hp_bars as Control).focus_mode = Control.FOCUS_NONE
@@ -408,7 +406,7 @@ func _finish_wave_resolve() -> void:
 	_wave_timer = wave_interval
 	_wave_resolving = false
 	_refresh_match_hud()
-	_refresh_help_label()
+	_refresh_match_hud()
 
 
 func report_damage(attacker_id: String, attacker_side: String, amount: int, to_enemy_base: bool) -> void:
@@ -551,7 +549,7 @@ func _on_base_destroyed(side_name: String) -> void:
 	_match_stats.set_winner(winner_side, winner_name)
 	_play_victory_celebration(winner_side)
 	_show_match_summary(winner_name)
-	_refresh_help_label()
+	_refresh_match_hud()
 
 
 func _show_match_summary(winner_name: String) -> void:
@@ -598,12 +596,39 @@ func _clear_projectiles() -> void:
 
 
 func _refresh_match_hud() -> void:
-	if _wave_label:
-		_wave_label.text = "Wave %d — %.1fs   |   %s" % [_wave_number, _wave_timer, _mode_hud_text()]
-	if _p1_panel:
-		_p1_panel.text = _build_side_panel_text(true)
-	if _p2_panel:
-		_p2_panel.text = _build_side_panel_text(false)
+	if _match_hud == null:
+		return
+	var income: int = _income_for_wave(_wave_number)
+	_match_hud.refresh({
+		"left_god_name": _left_god_name,
+		"right_god_name": _right_god_name,
+		"left_accent": _left_accent,
+		"right_accent": _right_accent,
+		"left_hp": _left_base.current_hp if _left_base else 0,
+		"left_max_hp": _left_base.max_hp if _left_base else 1,
+		"right_hp": _right_base.current_hp if _right_base else 0,
+		"right_max_hp": _right_base.max_hp if _right_base else 1,
+		"wave_number": _wave_number,
+		"wave_timer": _wave_timer,
+		"wave_interval": wave_interval,
+		"speed_text": _format_speed(_time_scale),
+		"mode_text": _mode_hud_text(),
+		"left_control": _side_control_hint(true),
+		"right_control": _side_control_hint(false),
+		"p1_mana": _p1_mana,
+		"p2_mana": _p2_mana,
+		"income": income,
+		"p1_preview": _preview_spawn_count(true),
+		"p2_preview": _preview_spawn_count(false),
+		"left_roster": _left_units,
+		"right_roster": _right_units,
+		"p1_selected": _p1_selected_index,
+		"p2_selected": _p2_selected_index,
+		"p1_budget": _p1_mana + income,
+		"p2_budget": _p2_mana + income,
+		"p1_clickable": not _p1_is_cpu and not _battle_over,
+		"controls_text": _controls_overlay_text(),
+	})
 
 
 func _mode_hud_text() -> String:
@@ -616,62 +641,52 @@ func _mode_hud_text() -> String:
 			return "P2: Adaptive CPU [Tab]" if _p2_is_cpu else "P2: Human [Tab]"
 
 
-func _build_side_panel_text(is_p1: bool) -> String:
-	var god_name: String = _left_god_name if is_p1 else _right_god_name
+func _side_control_hint(is_p1: bool) -> String:
 	var is_cpu: bool = _p1_is_cpu if is_p1 else _p2_is_cpu
-	var control: String = ""
 	if is_cpu:
-		control = "CPU"
-	elif is_p1:
-		control = "W/S"
-	else:
-		control = "Up/Down"
-	var title: String = "%s %s (%s)" % ["P1" if is_p1 else "P2", god_name, control]
-	var mana: int = _p1_mana if is_p1 else _p2_mana
-	var roster: Array[Dictionary] = _left_units if is_p1 else _right_units
-	var selected: int = _p1_selected_index if is_p1 else _p2_selected_index
-	var income: int = _income_for_wave(_wave_number)
-	var preview: int = _preview_spawn_count(is_p1)
-	var lines: PackedStringArray = PackedStringArray()
-	lines.append(title)
-	lines.append("Mana: %d   |   Next income: +%d   |   Next wave: ×%d" % [mana, income, preview])
-	for i: int in range(roster.size()):
-		var data: Dictionary = roster[i]
-		var marker: String = ">" if i == selected else " "
-		var special_raw: Variant = data.get("special_ability", null)
-		var special_tag: String = "" if special_raw == null else " *"
-		lines.append(
-			"%s %s  [%d]  %s  t%d%s"
-			% [
-				marker,
-				String(data.get("display_name", data.get("unit_id", "?"))),
-				int(data.get("cost", 0)),
-				String(data.get("armour_type", "?")),
-				int(data.get("tier", 0)),
-				special_tag,
-			]
-		)
-	return "\n".join(lines)
+		return "CPU"
+	return "W/S" if is_p1 else "Up/Down"
+
+
+func _on_p1_unit_selected(index: int) -> void:
+	if _battle_over or _p1_is_cpu:
+		return
+	if index < 0 or index >= _left_units.size():
+		return
+	_p1_selected_index = index
+	_refresh_match_hud()
 
 
 func _set_time_scale(scale: float) -> void:
 	_time_scale = scale
 	Engine.time_scale = scale
-	_refresh_help_label()
+	_refresh_match_hud()
 
 
-func _refresh_help_label() -> void:
-	var speed_text: String = "SPEED %sx (F1–F6)  |  N next wave  |  Esc menu" % _format_speed(_time_scale)
+func _controls_overlay_text() -> String:
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append("CONTROLS")
+	lines.append("")
+	if not _p1_is_cpu:
+		lines.append("W / S — Select P1 unit")
+	else:
+		lines.append("P1 — Adaptive CPU")
 	if _match_mode != "cpu_vs_cpu":
-		speed_text += "  |  Tab P2 mode"
-	var cam_text: String = "Scroll zoom  |  A/D pan when zoomed (%.2fx)" % _zoom
-	var left_pick: String = "P1 CPU" if _p1_is_cpu else "P1 W/S select"
-	var right_pick: String = "P2 CPU" if _p2_is_cpu else "P2 Up/Down select"
-	var pick_text: String = "%s  |  %s" % [left_pick, right_pick]
+		lines.append("Up / Down — Select P2 unit")
+		lines.append("Tab — Toggle P2 Human / CPU")
+	else:
+		lines.append("P2 — Adaptive CPU")
+	lines.append("F1–F6 — Sim speed (1x–1000x)")
+	lines.append("N — Force next wave")
+	lines.append("Scroll — Zoom camera")
+	lines.append("A / D — Pan when zoomed")
+	lines.append("Esc — Main menu")
 	if _battle_over:
-		_help_label.text = "%s  |  R rematch  |  M menu  |  C copy JSON\n%s" % [speed_text, cam_text]
-		return
-	_help_label.text = "%s\n%s\n%s" % [pick_text, speed_text, cam_text]
+		lines.append("R — Rematch")
+		lines.append("M — Main menu")
+		lines.append("C — Copy JSON report")
+	lines.append("H — Toggle this panel")
+	return "\n".join(lines)
 
 
 func _format_speed(scale: float) -> String:
@@ -714,7 +729,7 @@ func _adjust_zoom(delta_zoom: float) -> void:
 	_clamp_pan_to_limit()
 	if not _is_zoomed_in() and not enable_camera_pan:
 		_pan_offset_x = 0.0
-	_refresh_help_label()
+	_refresh_match_hud()
 
 
 func _is_zoomed_in() -> bool:
