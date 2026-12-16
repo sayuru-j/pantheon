@@ -10,7 +10,9 @@
     "turret_attack_speed": 1.1,
     "turret_target_preference": "nearest",
     "visual_theme": "crimson_gold_shrine",
-    "death_effect": "vel_shatter_ember_burst"
+    "death_effect": "vel_shatter_ember_burst",
+    "model_path": "res://assets/models/katharagama_base.glb",
+    "ruined_model_path": "res://assets/models/katharagama_base_ruined.glb"
   },
   {
     "base_id": "base_vibhishana_lotus_fortress",
@@ -23,6 +25,8 @@
     "turret_attack_speed": 0.9,
     "turret_target_preference": "highest_threat",
     "visual_theme": "white_gold_fortress",
-    "death_effect": "lotus_petals_golden_collapse"
+    "death_effect": "lotus_petals_golden_collapse",
+    "model_path": "res://assets/models/vibhishana_base.glb",
+    "ruined_model_path": "res://assets/models/vibhishana_base_ruined.glb"
   }
 ]

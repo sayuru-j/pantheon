@@ -10,6 +10,8 @@ signal hp_changed(current_hp: int, max_hp_value: int)
 @export var armour_type: String = "armoured"
 @export var hp_bar_height: float = 3.2
 @export var god_id: String = ""
+## Local Y of the lane floor top relative to this base node (bases sit on y=0.25 world).
+@export var lane_surface_y: float = 0.0
 
 var current_hp: int = 1500
 var is_alive: bool = true
@@ -22,11 +24,19 @@ var turret_target_preference: String = "nearest"
 var visual_theme: String = ""
 var death_effect: String = ""
 
+const TARGET_FOOTPRINT: float = 5.0
+const TARGET_HEIGHT: float = 4.2
+
 var _hp_bar: HpBar2D
 var _flash_tween: Tween
 var _turret_mount: Marker3D
 var _turret_cooldown: float = 0.0
 var _arena: Node3D
+var _model_root: Node3D
+var _placeholders_hidden: bool = false
+var _model_path: String = ""
+var _ruined_model_path: String = ""
+var _fitted_height: float = 3.2
 
 
 func _ready() -> void:
@@ -61,9 +71,110 @@ func setup_from_data(data: Dictionary, arena: Node3D) -> void:
 	turret_target_preference = String(data.get("turret_target_preference", turret_target_preference))
 	visual_theme = String(data.get("visual_theme", ""))
 	death_effect = String(data.get("death_effect", ""))
+	_model_path = String(data.get("model_path", ""))
+	_ruined_model_path = String(data.get("ruined_model_path", ""))
+	if _ruined_model_path.is_empty() and not _model_path.is_empty():
+		_ruined_model_path = _model_path.get_basename() + "_ruined.glb"
 	current_hp = max_hp
 	is_alive = true
+	_apply_visual_model(_model_path)
 	_refresh_hp_visuals()
+
+
+func _apply_visual_model(model_path: String) -> void:
+	if _model_root != null and is_instance_valid(_model_root):
+		_model_root.queue_free()
+		_model_root = null
+
+	if model_path.is_empty() or not ResourceLoader.exists(model_path):
+		_set_placeholder_meshes_visible(true)
+		if not model_path.is_empty():
+			push_warning("ArenaBase: missing model '%s'" % model_path)
+		return
+
+	var packed: PackedScene = load(model_path) as PackedScene
+	if packed == null:
+		_set_placeholder_meshes_visible(true)
+		push_warning("ArenaBase: could not load model '%s'" % model_path)
+		return
+
+	_set_placeholder_meshes_visible(false)
+	_model_root = packed.instantiate() as Node3D
+	if _model_root == null:
+		_set_placeholder_meshes_visible(true)
+		return
+
+	add_child(_model_root)
+	# Keep turret mount above the imported mesh hierarchy.
+	if _turret_mount != null:
+		move_child(_turret_mount, get_child_count() - 1)
+
+	_autofit_base_model(_model_root)
+
+
+func _set_placeholder_meshes_visible(visible: bool) -> void:
+	_placeholders_hidden = not visible
+	for child: Node in get_children():
+		if child is MeshInstance3D:
+			(child as MeshInstance3D).visible = visible
+
+
+## Uniform scale + floor snap for intact and ruined base .glb meshes.
+func _autofit_base_model(model: Node3D) -> float:
+	model.scale = Vector3.ONE
+	model.position = Vector3.ZERO
+	model.rotation = Vector3.ZERO
+
+	var aabb: AABB = _compute_model_local_aabb(model)
+	var size: Vector3 = aabb.size
+	if size.y <= 0.001:
+		return 0.0
+
+	var horiz: float = maxf(size.x, size.z)
+	var scale_factor: float = TARGET_HEIGHT / size.y
+	if horiz > 0.001:
+		scale_factor = minf(TARGET_FOOTPRINT / horiz, TARGET_HEIGHT / size.y)
+
+	model.scale = Vector3.ONE * scale_factor
+	model.position = Vector3(
+		-aabb.get_center().x * scale_factor,
+		lane_surface_y - aabb.position.y * scale_factor,
+		-aabb.get_center().z * scale_factor
+	)
+	# Face toward lane center after grounding so the AABB fit stays valid.
+	model.rotation.y = 0.0 if side == "left" else PI
+
+	_fitted_height = size.y * scale_factor
+	_sync_mounts_and_hp_bar(_fitted_height)
+	return scale_factor
+
+
+func _compute_model_local_aabb(model: Node3D) -> AABB:
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(model, meshes)
+	var merged: AABB = AABB()
+	var has_any: bool = false
+	for mesh_node: MeshInstance3D in meshes:
+		if mesh_node.mesh == null:
+			continue
+		var mesh_aabb: AABB = mesh_node.mesh.get_aabb()
+		# Transform mesh AABB into the model root's local space.
+		var xf: Transform3D = model.global_transform.affine_inverse() * mesh_node.global_transform
+		var local_aabb: AABB = xf * mesh_aabb
+		if not has_any:
+			merged = local_aabb
+			has_any = true
+		else:
+			merged = merged.merge(local_aabb)
+	return merged if has_any else AABB()
+
+
+func _sync_mounts_and_hp_bar(scaled_height: float) -> void:
+	if _turret_mount != null:
+		_turret_mount.position = Vector3(0.0, scaled_height, 0.0)
+	hp_bar_height = scaled_height + 1.0
+	if _hp_bar != null and is_instance_valid(_hp_bar):
+		_hp_bar.world_offset = Vector3(0.0, hp_bar_height, 0.0)
 
 
 func take_damage(amount: int, attacker_id: String = "", attacker_side: String = "") -> void:
@@ -92,6 +203,8 @@ func _create_hp_bar() -> void:
 	_hp_bar = HpBar2D.new()
 	layer.add_child(_hp_bar)
 	_hp_bar.bind(self, Vector3(0.0, hp_bar_height, 0.0), Vector2(110.0, 12.0), true)
+	if _fitted_height > 0.0:
+		_sync_mounts_and_hp_bar(_fitted_height)
 	_refresh_hp_visuals()
 
 
@@ -223,11 +336,19 @@ func _play_death_effect() -> void:
 
 
 func _apply_broken_visual() -> void:
-	# Collapse the base into a tilted rubble pile and darken all meshes.
+	# Prefer a dedicated ruined .glb fitted with the same helper so placement matches.
+	if not _ruined_model_path.is_empty() and ResourceLoader.exists(_ruined_model_path):
+		_apply_visual_model(_ruined_model_path)
+		return
+
+	# Fallback: darken in place without shifting the grounded footprint.
 	var mesh_nodes: Array[MeshInstance3D] = []
-	_collect_meshes(self, mesh_nodes)
+	var collect_root: Node = _model_root if _model_root != null else self
+	_collect_meshes(collect_root, mesh_nodes)
 	for i: int in range(mesh_nodes.size()):
 		var mesh_node: MeshInstance3D = mesh_nodes[i]
+		if not mesh_node.visible:
+			continue
 		var mat: Material = mesh_node.get_active_material(0)
 		if mat is StandardMaterial3D:
 			var broken_mat: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
@@ -235,27 +356,6 @@ func _apply_broken_visual() -> void:
 			broken_mat.roughness = 1.0
 			broken_mat.metallic = 0.0
 			mesh_node.material_override = broken_mat
-
-		var scatter := Vector3(
-			randf_range(-0.55, 0.55),
-			randf_range(-0.35, 0.05),
-			randf_range(-0.55, 0.55)
-		)
-		var tilt := Vector3(
-			randf_range(-0.7, 0.7),
-			randf_range(-0.4, 0.4),
-			randf_range(-0.7, 0.7)
-		)
-		var tween := create_tween()
-		tween.set_parallel(true)
-		tween.tween_property(mesh_node, "position", mesh_node.position + scatter, 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
-		tween.tween_property(mesh_node, "rotation", mesh_node.rotation + tilt, 0.45)
-		tween.tween_property(mesh_node, "scale", mesh_node.scale * randf_range(0.55, 0.85), 0.45)
-
-	# Whole base settles slightly into the ground.
-	var settle := create_tween()
-	settle.tween_property(self, "position:y", position.y - 0.35, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	settle.parallel().tween_property(self, "rotation:z", randf_range(-0.25, 0.25), 0.5)
 
 
 func _collect_meshes(node: Node, out_meshes: Array[MeshInstance3D]) -> void:
