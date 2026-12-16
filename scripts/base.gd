@@ -190,6 +190,7 @@ func _defeat() -> void:
 	is_alive = false
 	_refresh_hp_visuals()
 	_play_death_effect()
+	_apply_broken_visual()
 	destroyed.emit(side)
 
 
@@ -215,6 +216,49 @@ func _play_death_effect() -> void:
 	tween.tween_property(burst, "scale", Vector3(3.5, 3.5, 3.5), 0.35)
 	tween.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.35)
 	tween.tween_callback(burst.queue_free)
+
+
+func _apply_broken_visual() -> void:
+	# Collapse the base into a tilted rubble pile and darken all meshes.
+	var mesh_nodes: Array[MeshInstance3D] = []
+	_collect_meshes(self, mesh_nodes)
+	for i: int in range(mesh_nodes.size()):
+		var mesh_node: MeshInstance3D = mesh_nodes[i]
+		var mat: Material = mesh_node.get_active_material(0)
+		if mat is StandardMaterial3D:
+			var broken_mat: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+			broken_mat.albedo_color = broken_mat.albedo_color.darkened(0.45)
+			broken_mat.roughness = 1.0
+			broken_mat.metallic = 0.0
+			mesh_node.material_override = broken_mat
+
+		var scatter := Vector3(
+			randf_range(-0.55, 0.55),
+			randf_range(-0.35, 0.05),
+			randf_range(-0.55, 0.55)
+		)
+		var tilt := Vector3(
+			randf_range(-0.7, 0.7),
+			randf_range(-0.4, 0.4),
+			randf_range(-0.7, 0.7)
+		)
+		var tween := create_tween()
+		tween.set_parallel(true)
+		tween.tween_property(mesh_node, "position", mesh_node.position + scatter, 0.45).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		tween.tween_property(mesh_node, "rotation", mesh_node.rotation + tilt, 0.45)
+		tween.tween_property(mesh_node, "scale", mesh_node.scale * randf_range(0.55, 0.85), 0.45)
+
+	# Whole base settles slightly into the ground.
+	var settle := create_tween()
+	settle.tween_property(self, "position:y", position.y - 0.35, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	settle.parallel().tween_property(self, "rotation:z", randf_range(-0.25, 0.25), 0.5)
+
+
+func _collect_meshes(node: Node, out_meshes: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D:
+		out_meshes.append(node as MeshInstance3D)
+	for child: Node in node.get_children():
+		_collect_meshes(child, out_meshes)
 
 
 func _refresh_hp_visuals() -> void:

@@ -443,6 +443,9 @@ func _on_base_destroyed(side_name: String) -> void:
 		return
 	_battle_over = true
 	_wave_resolving = false
+	_spawn_queue.clear()
+	var winner_side: String = "right" if side_name == "left" else "left"
+	_play_victory_celebration(winner_side)
 	if side_name == "left":
 		_victory_label.text = "Vibhishana Wins!"
 	else:
@@ -450,6 +453,19 @@ func _on_base_destroyed(side_name: String) -> void:
 	_restart_label.text = "Press R to restart"
 	_victory_layer.visible = true
 	_refresh_help_label()
+
+
+func _play_victory_celebration(winner_side: String) -> void:
+	var winner_group: String = "%s_units" % winner_side
+	var loser_group: String = "%s_units" % ("left" if winner_side == "right" else "right")
+	for node: Node in get_tree().get_nodes_in_group(winner_group):
+		if node is LaneUnit and (node as LaneUnit).is_alive:
+			(node as LaneUnit).celebrate()
+	# Losing troops freeze in place (stop fighting).
+	for node: Node in get_tree().get_nodes_in_group(loser_group):
+		if node is LaneUnit:
+			var loser: LaneUnit = node
+			loser.set_physics_process(false)
 
 
 func _refresh_match_hud() -> void:

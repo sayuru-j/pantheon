@@ -30,6 +30,9 @@ var _attack_cooldown: float = 0.0
 var _base_scale: Vector3 = Vector3.ONE
 var _flash_tween: Tween
 var _facing: float = 1.0
+var _celebrating: bool = false
+var _celebrate_time: float = 0.0
+var _celebrate_base_y: float = 0.35
 
 
 func setup(data: Dictionary, unit_side: String, arena: Node3D, lane_z: float) -> void:
@@ -61,6 +64,9 @@ func setup(data: Dictionary, unit_side: String, arena: Node3D, lane_z: float) ->
 
 func _physics_process(delta: float) -> void:
 	if not is_alive:
+		return
+	if _celebrating:
+		_process_celebration(delta)
 		return
 	_attack_cooldown = maxf(_attack_cooldown - delta, 0.0)
 
@@ -310,6 +316,26 @@ func _create_hp_bar() -> void:
 	_hp_bar.position = Vector3(0.0, 1.5, 0.0)
 	add_child(_hp_bar)
 	_hp_bar.set_ratio(1.0)
+
+
+func celebrate() -> void:
+	if not is_alive or _celebrating:
+		return
+	_celebrating = true
+	_celebrate_time = 0.0
+	_celebrate_base_y = global_position.y
+	if _hp_bar:
+		_hp_bar.visible = false
+
+
+func _process_celebration(delta: float) -> void:
+	_celebrate_time += delta
+	# Bounce + spin in place.
+	var bounce: float = absf(sin(_celebrate_time * 8.0)) * 0.55
+	global_position.y = _celebrate_base_y + bounce
+	if _body != null:
+		_body.rotation.y += delta * 6.0
+		_body.rotation.z = sin(_celebrate_time * 10.0) * 0.25
 
 
 func _die() -> void:
