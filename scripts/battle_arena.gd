@@ -2,8 +2,7 @@ extends Node3D
 ## Battle lane arena: camera, wave economy, 2P picker, adaptive CPU, and victory.
 
 const UNIT_SCENE: PackedScene = preload("res://scenes/unit.tscn")
-const GOD_KATARAGAMA: String = "sri_lankan_kataragama"
-const GOD_VIBHISHANA: String = "sri_lankan_vibhishana"
+const MAIN_MENU_SCENE: String = "res://scenes/main_menu.tscn"
 const SPAWN_STAGGER: float = 0.12
 
 @export var lane_min_x: float = -16.0
@@ -58,8 +57,13 @@ var _pan_offset_x: float = 0.0
 var _zoom: float = 1.0
 var _battle_over: bool = false
 var _time_scale: float = 1.0
-var _kataragama_units: Array[Dictionary] = []
-var _vibhishana_units: Array[Dictionary] = []
+var _left_units: Array[Dictionary] = []
+var _right_units: Array[Dictionary] = []
+var _left_god_id: String = "sri_lankan_kataragama"
+var _right_god_id: String = "sri_lankan_vibhishana"
+var _left_god_name: String = "Kataragama"
+var _right_god_name: String = "Vibhishana"
+var _match_mode: String = "vs_cpu"
 
 var _wave_number: int = 1
 var _wave_timer: float = 29.0
@@ -67,6 +71,7 @@ var _p1_mana: int = 120
 var _p2_mana: int = 120
 var _p1_selected_index: int = 0
 var _p2_selected_index: int = 0
+var _p1_is_cpu: bool = false
 var _p2_is_cpu: bool = true
 var _wave_resolving: bool = false
 var _spawn_queue: Array[Dictionary] = []
@@ -74,6 +79,7 @@ var _spawn_stagger_timer: float = 0.0
 
 
 func _ready() -> void:
+	_apply_match_config()
 	_camera_home = camera_position
 	_look_at_home = camera_look_at
 	_zoom = 1.0
@@ -87,11 +93,26 @@ func _ready() -> void:
 	_cache_unit_lists()
 	_wire_bases()
 	_match_stats.reset()
+	_match_stats.set_side_names(_left_god_name, _right_god_name)
 	_victory_layer.visible = false
 	_copied_toast.visible = false
 	_set_time_scale(1.0)
 	_refresh_match_hud()
 	_refresh_help_label()
+
+
+func _apply_match_config() -> void:
+	_match_mode = MatchConfig.mode
+	_left_god_id = MatchConfig.left_god_id
+	_right_god_id = MatchConfig.right_god_id
+	wave_interval = MatchConfig.wave_interval
+	_p1_is_cpu = MatchConfig.is_left_cpu()
+	_p2_is_cpu = MatchConfig.is_right_cpu()
+
+	var left_god: Dictionary = DataLoader.get_god(_left_god_id)
+	var right_god: Dictionary = DataLoader.get_god(_right_god_id)
+	_left_god_name = String(left_god.get("display_name", _left_god_id))
+	_right_god_name = String(right_god.get("display_name", _right_god_id))
 
 
 func _exit_tree() -> void:
@@ -161,8 +182,16 @@ func _input(event: InputEvent) -> void:
 		KEY_F6:
 			_set_time_scale(1000.0)
 			get_viewport().set_input_as_handled()
+		KEY_ESCAPE:
+			_return_to_main_menu()
+			get_viewport().set_input_as_handled()
+		KEY_M:
+			if _battle_over:
+				_return_to_main_menu()
+				get_viewport().set_input_as_handled()
 		KEY_R:
 			if _battle_over:
+				Engine.time_scale = 1.0
 				get_tree().reload_current_scene()
 				get_viewport().set_input_as_handled()
 		KEY_C:
@@ -170,15 +199,15 @@ func _input(event: InputEvent) -> void:
 				_copy_stats_json()
 				get_viewport().set_input_as_handled()
 		KEY_W:
-			if not _battle_over:
+			if not _battle_over and not _p1_is_cpu:
 				_cycle_selection(true, -1)
 				get_viewport().set_input_as_handled()
 		KEY_S:
-			if not _battle_over:
+			if not _battle_over and not _p1_is_cpu:
 				_cycle_selection(true, 1)
 				get_viewport().set_input_as_handled()
 		KEY_UP:
-			if not _battle_over:
+			if not _battle_over and _match_mode != "cpu_vs_cpu":
 				# Arrow select always works; switches P2 to human if CPU was on.
 				if _p2_is_cpu:
 					_p2_is_cpu = false
@@ -187,7 +216,7 @@ func _input(event: InputEvent) -> void:
 				_refresh_match_hud()
 				get_viewport().set_input_as_handled()
 		KEY_DOWN:
-			if not _battle_over:
+			if not _battle_over and _match_mode != "cpu_vs_cpu":
 				if _p2_is_cpu:
 					_p2_is_cpu = false
 					_refresh_help_label()
@@ -195,7 +224,7 @@ func _input(event: InputEvent) -> void:
 				_refresh_match_hud()
 				get_viewport().set_input_as_handled()
 		KEY_TAB:
-			if not _battle_over:
+			if not _battle_over and _match_mode != "cpu_vs_cpu":
 				_p2_is_cpu = not _p2_is_cpu
 				_refresh_match_hud()
 				_refresh_help_label()
@@ -280,8 +309,8 @@ func spawn_unit(unit_id: String, side: String) -> LaneUnit:
 
 
 func _cache_unit_lists() -> void:
-	_kataragama_units = DataLoader.get_units_by_god(GOD_KATARAGAMA)
-	_vibhishana_units = DataLoader.get_units_by_god(GOD_VIBHISHANA)
+	_left_units = DataLoader.get_units_by_god(_left_god_id)
+	_right_units = DataLoader.get_units_by_god(_right_god_id)
 	_p1_selected_index = 0
 	_p2_selected_index = 0
 
@@ -289,8 +318,8 @@ func _cache_unit_lists() -> void:
 func _wire_bases() -> void:
 	_left_base.side = "left"
 	_right_base.side = "right"
-	var left_data: Dictionary = DataLoader.get_base_by_god(GOD_KATARAGAMA)
-	var right_data: Dictionary = DataLoader.get_base_by_god(GOD_VIBHISHANA)
+	var left_data: Dictionary = DataLoader.get_base_by_god(_left_god_id)
+	var right_data: Dictionary = DataLoader.get_base_by_god(_right_god_id)
 	if not left_data.is_empty():
 		_left_base.setup_from_data(left_data, self)
 	if not right_data.is_empty():
@@ -300,7 +329,7 @@ func _wire_bases() -> void:
 
 
 func _cycle_selection(is_p1: bool, direction: int) -> void:
-	var roster: Array[Dictionary] = _kataragama_units if is_p1 else _vibhishana_units
+	var roster: Array[Dictionary] = _left_units if is_p1 else _right_units
 	if roster.is_empty():
 		return
 	if is_p1:
@@ -322,8 +351,10 @@ func _trigger_wave() -> void:
 	_p1_mana += income
 	_p2_mana += income
 
+	if _p1_is_cpu:
+		_adaptive_cpu_select(true)
 	if _p2_is_cpu:
-		_adaptive_cpu_select()
+		_adaptive_cpu_select(false)
 
 	var p1_unit: Dictionary = _selected_unit_data(true)
 	var p2_unit: Dictionary = _selected_unit_data(false)
@@ -393,7 +424,7 @@ func _income_for_wave(wave_number: int) -> int:
 
 
 func _selected_unit_data(is_p1: bool) -> Dictionary:
-	var roster: Array[Dictionary] = _kataragama_units if is_p1 else _vibhishana_units
+	var roster: Array[Dictionary] = _left_units if is_p1 else _right_units
 	var index: int = _p1_selected_index if is_p1 else _p2_selected_index
 	if roster.is_empty() or index < 0 or index >= roster.size():
 		return {}
@@ -415,13 +446,16 @@ func _preview_spawn_count(is_p1: bool) -> int:
 	return _affordable_count(upcoming, _selected_unit_data(is_p1))
 
 
-func _adaptive_cpu_select() -> void:
-	if _vibhishana_units.is_empty():
+func _adaptive_cpu_select(is_left: bool) -> void:
+	var roster: Array[Dictionary] = _left_units if is_left else _right_units
+	if roster.is_empty():
 		return
 
+	# Count opposing living units by armour type.
+	var enemy_group: String = "right_units" if is_left else "left_units"
 	var light_count: int = 0
 	var armoured_count: int = 0
-	for node: Node in get_tree().get_nodes_in_group("left_units"):
+	for node: Node in get_tree().get_nodes_in_group(enemy_group):
 		if not (node is LaneUnit):
 			continue
 		var unit: LaneUnit = node
@@ -433,15 +467,15 @@ func _adaptive_cpu_select() -> void:
 			"armoured":
 				armoured_count += 1
 
-	var upcoming_mana: int = _p2_mana
-	var best_index: int = _p2_selected_index
+	var upcoming_mana: int = _p1_mana if is_left else _p2_mana
+	var best_index: int = _p1_selected_index if is_left else _p2_selected_index
 	var best_score: float = -1.0
 
 	if light_count == 0 and armoured_count == 0:
 		# Empty lane: highest affordable tier.
 		var best_tier: int = -1
-		for i: int in range(_vibhishana_units.size()):
-			var data: Dictionary = _vibhishana_units[i]
+		for i: int in range(roster.size()):
+			var data: Dictionary = roster[i]
 			var cost: int = int(data.get("cost", 0))
 			if cost > upcoming_mana:
 				continue
@@ -449,12 +483,15 @@ func _adaptive_cpu_select() -> void:
 			if tier > best_tier:
 				best_tier = tier
 				best_index = i
-		_p2_selected_index = best_index
+		if is_left:
+			_p1_selected_index = best_index
+		else:
+			_p2_selected_index = best_index
 		return
 
 	var focus_armour: String = "light" if light_count >= armoured_count else "armoured"
-	for i: int in range(_vibhishana_units.size()):
-		var data: Dictionary = _vibhishana_units[i]
+	for i: int in range(roster.size()):
+		var data: Dictionary = roster[i]
 		var cost: int = int(data.get("cost", 0))
 		if cost <= 0 or cost > upcoming_mana:
 			continue
@@ -466,7 +503,10 @@ func _adaptive_cpu_select() -> void:
 			best_score = score
 			best_index = i
 
-	_p2_selected_index = best_index
+	if is_left:
+		_p1_selected_index = best_index
+	else:
+		_p2_selected_index = best_index
 
 
 func _on_base_destroyed(side_name: String) -> void:
@@ -480,7 +520,9 @@ func _on_base_destroyed(side_name: String) -> void:
 	_spawn_queue.clear()
 	_clear_projectiles()
 	var winner_side: String = "right" if side_name == "left" else "left"
-	var winner_name: String = "Vibhishana Wins!" if side_name == "left" else "Kataragama Wins!"
+	var winner_name: String = (
+		"%s Wins!" % _right_god_name if side_name == "left" else "%s Wins!" % _left_god_name
+	)
 	_match_stats.set_winner(winner_side, winner_name)
 	_play_victory_celebration(winner_side)
 	_show_match_summary(winner_name)
@@ -495,9 +537,14 @@ func _show_match_summary(winner_name: String) -> void:
 	if lines.size() > 1:
 		lines.remove_at(0)
 	_summary_body.text = "\n".join(lines)
-	_footer_label.text = "[R] Rematch     [C] Copy JSON Report"
+	_footer_label.text = "[R] Rematch     [M] Main Menu     [C] Copy JSON Report"
 	_copied_toast.visible = false
 	_victory_layer.visible = true
+
+
+func _return_to_main_menu() -> void:
+	Engine.time_scale = 1.0
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 
 
 func _copy_stats_json() -> void:
@@ -527,18 +574,36 @@ func _clear_projectiles() -> void:
 
 func _refresh_match_hud() -> void:
 	if _wave_label:
-		var mode: String = "P2: Adaptive CPU [Tab]" if _p2_is_cpu else "P2: Human [Tab]"
-		_wave_label.text = "Wave %d — %.1fs   |   %s" % [_wave_number, _wave_timer, mode]
+		_wave_label.text = "Wave %d — %.1fs   |   %s" % [_wave_number, _wave_timer, _mode_hud_text()]
 	if _p1_panel:
 		_p1_panel.text = _build_side_panel_text(true)
 	if _p2_panel:
 		_p2_panel.text = _build_side_panel_text(false)
 
 
+func _mode_hud_text() -> String:
+	match _match_mode:
+		"cpu_vs_cpu":
+			return "CPU vs CPU"
+		"local_2p":
+			return "2P Local"
+		_:
+			return "P2: Adaptive CPU [Tab]" if _p2_is_cpu else "P2: Human [Tab]"
+
+
 func _build_side_panel_text(is_p1: bool) -> String:
-	var title: String = "P1 Kataragama (W/S)" if is_p1 else "P2 Vibhishana (Up/Down)"
+	var god_name: String = _left_god_name if is_p1 else _right_god_name
+	var is_cpu: bool = _p1_is_cpu if is_p1 else _p2_is_cpu
+	var control: String = ""
+	if is_cpu:
+		control = "CPU"
+	elif is_p1:
+		control = "W/S"
+	else:
+		control = "Up/Down"
+	var title: String = "%s %s (%s)" % ["P1" if is_p1 else "P2", god_name, control]
 	var mana: int = _p1_mana if is_p1 else _p2_mana
-	var roster: Array[Dictionary] = _kataragama_units if is_p1 else _vibhishana_units
+	var roster: Array[Dictionary] = _left_units if is_p1 else _right_units
 	var selected: int = _p1_selected_index if is_p1 else _p2_selected_index
 	var income: int = _income_for_wave(_wave_number)
 	var preview: int = _preview_spawn_count(is_p1)
@@ -571,11 +636,15 @@ func _set_time_scale(scale: float) -> void:
 
 
 func _refresh_help_label() -> void:
-	var speed_text: String = "SPEED %sx (F1–F6)  |  N next wave  |  Tab P2 mode" % _format_speed(_time_scale)
+	var speed_text: String = "SPEED %sx (F1–F6)  |  N next wave  |  Esc menu" % _format_speed(_time_scale)
+	if _match_mode != "cpu_vs_cpu":
+		speed_text += "  |  Tab P2 mode"
 	var cam_text: String = "Scroll zoom  |  A/D pan when zoomed (%.2fx)" % _zoom
-	var pick_text: String = "P1 W/S select  |  P2 Up/Down select%s" % (" (CPU)" if _p2_is_cpu else "")
+	var left_pick: String = "P1 CPU" if _p1_is_cpu else "P1 W/S select"
+	var right_pick: String = "P2 CPU" if _p2_is_cpu else "P2 Up/Down select"
+	var pick_text: String = "%s  |  %s" % [left_pick, right_pick]
 	if _battle_over:
-		_help_label.text = "%s  |  R rematch  |  C copy JSON\n%s" % [speed_text, cam_text]
+		_help_label.text = "%s  |  R rematch  |  M menu  |  C copy JSON\n%s" % [speed_text, cam_text]
 		return
 	_help_label.text = "%s\n%s\n%s" % [pick_text, speed_text, cam_text]
 

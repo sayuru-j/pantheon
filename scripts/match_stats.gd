@@ -6,6 +6,8 @@ var sim_time_seconds: float = 0.0
 var waves_completed: int = 0
 var winner_side: String = ""
 var winner_name: String = ""
+var left_display_name: String = "Left"
+var right_display_name: String = "Right"
 
 ## side -> { mana_spent, units_spawned, unit_kills, turret_kills, base_damage }
 var sides: Dictionary = {}
@@ -18,10 +20,17 @@ func reset() -> void:
 	waves_completed = 0
 	winner_side = ""
 	winner_name = ""
+	left_display_name = "Left"
+	right_display_name = "Right"
 	sides.clear()
 	units.clear()
 	_ensure_side("left")
 	_ensure_side("right")
+
+
+func set_side_names(left_name: String, right_name: String) -> void:
+	left_display_name = left_name if left_name != "" else "Left"
+	right_display_name = right_name if right_name != "" else "Right"
 
 
 func add_sim_time(delta: float) -> void:
@@ -131,7 +140,9 @@ func build_summary_text() -> String:
 	lines.append(winner_name)
 	lines.append("Waves: %d  |  Sim Time: %s" % [waves_completed, format_sim_clock()])
 	lines.append("")
-	lines.append("                 Kataragama     Vibhishana")
+	lines.append(
+		"                 %-14s %s" % [left_display_name, right_display_name]
+	)
 	lines.append(_cmp_row("Mana Spent", left, right, "mana_spent"))
 	lines.append(_cmp_row("Units Spawned", left, right, "units_spawned"))
 	lines.append(_cmp_row("Unit Kills", left, right, "unit_kills"))
@@ -154,7 +165,7 @@ func build_summary_text() -> String:
 			]
 		)
 	lines.append("")
-	lines.append("[R] Rematch     [C] Copy JSON Report")
+	lines.append("[R] Rematch     [M] Main Menu     [C] Copy JSON Report")
 	return "\n".join(lines)
 
 

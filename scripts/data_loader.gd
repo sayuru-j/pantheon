@@ -1,9 +1,11 @@
 extends Node
-## Scans mythology packs under res://data/packs/* for units.json and bases.json.
+## Scans mythology packs under res://data/packs/* for units, bases, and gods.
 
 var units_by_id: Dictionary = {}
 var bases_by_id: Dictionary = {}
 var bases_by_god: Dictionary = {}
+var gods_by_id: Dictionary = {}
+var gods_ordered: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -14,6 +16,8 @@ func reload_packs() -> void:
 	units_by_id.clear()
 	bases_by_id.clear()
 	bases_by_god.clear()
+	gods_by_id.clear()
+	gods_ordered.clear()
 	var packs_root: DirAccess = DirAccess.open("res://data/packs")
 	if packs_root == null:
 		push_warning("DataLoader: missing res://data/packs")
@@ -26,6 +30,7 @@ func reload_packs() -> void:
 			var pack_path: String = "res://data/packs/%s" % pack_name
 			_load_pack_units("%s/units.json" % pack_path)
 			_load_pack_bases("%s/bases.json" % pack_path)
+			_load_pack_gods("%s/gods.json" % pack_path)
 		pack_name = packs_root.get_next()
 	packs_root.list_dir_end()
 
@@ -60,6 +65,19 @@ func get_base_by_god(god_id: String) -> Dictionary:
 	return {}
 
 
+func get_god(god_id: String) -> Dictionary:
+	if gods_by_id.has(god_id):
+		return (gods_by_id[god_id] as Dictionary).duplicate(true)
+	return {}
+
+
+func get_all_gods() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for entry: Dictionary in gods_ordered:
+		result.append(entry.duplicate(true))
+	return result
+
+
 func _load_pack_units(path: String) -> void:
 	for entry: Dictionary in _read_json_array(path):
 		var unit_id: String = String(entry.get("unit_id", ""))
@@ -77,6 +95,15 @@ func _load_pack_bases(path: String) -> void:
 		bases_by_id[base_id] = entry
 		if not god_id.is_empty():
 			bases_by_god[god_id] = entry
+
+
+func _load_pack_gods(path: String) -> void:
+	for entry: Dictionary in _read_json_array(path):
+		var god_id: String = String(entry.get("god_id", ""))
+		if god_id.is_empty():
+			continue
+		gods_by_id[god_id] = entry
+		gods_ordered.append(entry)
 
 
 func _read_json_array(path: String) -> Array[Dictionary]:
