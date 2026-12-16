@@ -272,6 +272,7 @@ func _spawn_projectile(target: Node3D, damage: int) -> void:
 	mat.emission_energy_multiplier = 1.4
 	projectile.material_override = mat
 	projectile.global_position = global_position + Vector3(0.0, 1.0, 0.0)
+	projectile.add_to_group("projectiles")
 	_arena.add_child(projectile)
 
 	var end_pos: Vector3 = Vector3(_target_x(target), 1.0, target.global_position.z)

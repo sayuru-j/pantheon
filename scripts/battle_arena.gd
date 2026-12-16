@@ -444,6 +444,7 @@ func _on_base_destroyed(side_name: String) -> void:
 	_battle_over = true
 	_wave_resolving = false
 	_spawn_queue.clear()
+	_clear_projectiles()
 	var winner_side: String = "right" if side_name == "left" else "left"
 	_play_victory_celebration(winner_side)
 	if side_name == "left":
@@ -466,6 +467,12 @@ func _play_victory_celebration(winner_side: String) -> void:
 		if node is LaneUnit:
 			var loser: LaneUnit = node
 			loser.set_physics_process(false)
+
+
+func _clear_projectiles() -> void:
+	for node: Node in get_tree().get_nodes_in_group("projectiles"):
+		if is_instance_valid(node):
+			node.queue_free()
 
 
 func _refresh_match_hud() -> void:

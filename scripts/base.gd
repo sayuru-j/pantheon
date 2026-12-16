@@ -161,6 +161,7 @@ func _spawn_turret_projectile(target: LaneUnit, damage: int) -> void:
 
 	projectile.material_override = mat
 	projectile.global_position = start
+	projectile.add_to_group("projectiles")
 	if _arena != null:
 		_arena.add_child(projectile)
 	else:
