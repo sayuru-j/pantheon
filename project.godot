@@ -20,6 +20,10 @@ run/main_scene="res://scenes/battle_arena.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 
+[autoload]
+
+DataLoader="*res://scripts/data_loader.gd"
+
 [display]
 
 window/size/viewport_width=1280

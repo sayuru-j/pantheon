@@ -1,6 +1,7 @@
-[gd_scene load_steps=17 format=3 uid="uid://b8pantheonlane01"]
+[gd_scene load_steps=18 format=3 uid="uid://b8pantheonlane01"]
 
 [ext_resource type="Script" path="res://scripts/battle_arena.gd" id="1_arena"]
+[ext_resource type="Script" path="res://scripts/base.gd" id="2_base"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_Lane"]
 albedo_color = Color(0.55, 0.5, 0.42, 1)
@@ -22,7 +23,7 @@ albedo_color = Color(0.22, 0.28, 0.2, 1)
 roughness = 1.0
 
 [sub_resource type="BoxMesh" id="Mesh_Ground"]
-size = Vector3(44, 0.15, 14)
+size = Vector3(120, 0.15, 80)
 
 [sub_resource type="StandardMaterial3D" id="Mat_Crimson"]
 albedo_color = Color(0.55, 0.1, 0.1, 1)
@@ -115,6 +116,9 @@ surface_material_override/0 = SubResource("Mat_Border")
 
 [node name="LeftBase" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.5, 0.25, 0)
+script = ExtResource("2_base")
+side = "left"
+hp_bar_height = 3.2
 
 [node name="Plinth" type="MeshInstance3D" parent="LeftBase"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
@@ -162,6 +166,9 @@ gizmo_extents = 0.6
 
 [node name="RightBase" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.5, 0.25, 0)
+script = ExtResource("2_base")
+side = "right"
+hp_bar_height = 3.4
 
 [node name="Plinth" type="MeshInstance3D" parent="RightBase"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
@@ -234,3 +241,77 @@ gizmo_extents = 0.75
 [node name="RightSpawn" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0.35, 0)
 gizmo_extents = 0.75
+
+[node name="Units" type="Node3D" parent="."]
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="HelpLabel" type="Label" parent="UI"]
+offset_left = 12.0
+offset_top = 10.0
+offset_right = 900.0
+offset_bottom = 40.0
+theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.65)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 14
+text = "TEST: 1/2/3 Kataragama (L)  |  8/9/0 Vibhishana (R)  |  Space auto-battle  |  R restart"
+
+[node name="VictoryLayer" type="Control" parent="UI"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dim" type="ColorRect" parent="UI/VictoryLayer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.04, 0.03, 0.45)
+
+[node name="VictoryLabel" type="Label" parent="UI/VictoryLayer"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -280.0
+offset_top = -48.0
+offset_right = 280.0
+offset_bottom = 16.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.55, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 42
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "Victory"
+
+[node name="RestartLabel" type="Label" parent="UI/VictoryLayer"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -200.0
+offset_top = 24.0
+offset_right = 200.0
+offset_bottom = 56.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.92, 0.9, 0.85, 1)
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 1
+text = "Press R to restart"
