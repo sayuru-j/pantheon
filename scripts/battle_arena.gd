@@ -468,9 +468,16 @@ func _adaptive_cpu_select(is_left: bool) -> void:
 				armoured_count += 1
 
 	var friendly_alive: int = 0
+	var friendly_melee_alive: int = 0
 	for node: Node in get_tree().get_nodes_in_group(friendly_group):
-		if node is LaneUnit and (node as LaneUnit).is_alive:
-			friendly_alive += 1
+		if not (node is LaneUnit):
+			continue
+		var ally: LaneUnit = node
+		if not ally.is_alive:
+			continue
+		friendly_alive += 1
+		if ally.attack_range < 4.0:
+			friendly_melee_alive += 1
 
 	# Income is already applied in _trigger_wave; budget = current mana for this spawn.
 	var current_mana: int = _p1_mana if is_left else _p2_mana
@@ -488,10 +495,15 @@ func _adaptive_cpu_select(is_left: bool) -> void:
 		if focus_armour == "armoured":
 			damage = float(data.get("damage_vs_armoured", 0))
 		var attack_speed: float = maxf(float(data.get("attack_speed", 1.0)), 0.01)
-		var score: float = (damage * attack_speed) / float(cost)
+		var dps_vs_enemy: float = damage * attack_speed
+		var hp: float = maxf(float(data.get("hp", 1)), 1.0)
+		var score: float = (dps_vs_enemy * sqrt(hp)) / float(cost)
 
-		var special: String = String(data.get("special_ability", ""))
+		var special_raw: Variant = data.get("special_ability", null)
+		var special: String = "" if special_raw == null else str(special_raw)
 		var unit_range: float = float(data.get("range", 0.0))
+		if unit_range >= 4.0 and friendly_melee_alive >= 2:
+			score *= 1.15
 		if special == "mantra_heal_armour_buff" and friendly_alive >= 2:
 			score *= 1.35
 		if armoured_count >= 3 and (special == "dharma_root_slow" or (unit_range >= 4.0 and focus_armour == "armoured")):
