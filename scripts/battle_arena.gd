@@ -10,9 +10,9 @@ const GOD_VIBHISHANA: String = "sri_lankan_vibhishana"
 @export var lane_half_width: float = 2.5
 
 @export_group("Camera — side view")
-@export var camera_position: Vector3 = Vector3(0.0, 7.5, 28.0)
+@export var camera_position: Vector3 = Vector3(0.0, 8.5, 34.0)
 @export var camera_look_at: Vector3 = Vector3(0.0, 1.0, 0.0)
-@export var camera_fov: float = 42.0
+@export var camera_fov: float = 48.0
 @export var camera_near: float = 0.1
 @export var camera_far: float = 2500.0
 @export var camera_dof_strength: float = 0.0

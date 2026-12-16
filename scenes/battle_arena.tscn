@@ -85,9 +85,9 @@ directional_shadow_mode = 1
 directional_shadow_max_distance = 80.0
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.970296, 0.241922, 0, -0.241922, 0.970296, 0, 7.5, 28)
+transform = Transform3D(1, 0, 0, 0, 0.97437, 0.224951, 0, -0.224951, 0.97437, 0, 8.5, 34)
 projection = 0
-fov = 42.0
+fov = 48.0
 current = true
 near = 0.1
 far = 2500.0
