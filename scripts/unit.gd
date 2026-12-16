@@ -21,12 +21,13 @@ var is_alive: bool = true
 var _arena: Node3D
 var _body: MeshInstance3D
 var _body_mat: StandardMaterial3D
-var _hp_bar: HpBar3D
+var _hp_bar: HpBar2D
 var _lane_z: float = 0.0
 var _attack_cooldown: float = 0.0
 var _base_scale: Vector3 = Vector3.ONE
 var _flash_tween: Tween
 var _facing: float = 1.0
+var _hp_world_offset: Vector3 = Vector3(0.0, 2.0, 0.0)
 
 
 func setup(data: Dictionary, unit_side: String, arena: Node3D, lane_z: float) -> void:
@@ -46,6 +47,7 @@ func setup(data: Dictionary, unit_side: String, arena: Node3D, lane_z: float) ->
 	current_hp = max_hp
 	_facing = 1.0 if side == "left" else -1.0
 	_build_visuals()
+	_create_hp_bar()
 	add_to_group("units")
 	add_to_group("%s_units" % side)
 
@@ -56,13 +58,23 @@ func _physics_process(delta: float) -> void:
 	_attack_cooldown = maxf(_attack_cooldown - delta, 0.0)
 
 	var target: Node3D = _find_target()
-	if target != null and _distance_to(target) <= attack_range:
+	if target != null and _engagement_distance_to(target) <= attack_range:
 		if _attack_cooldown <= 0.0:
 			_perform_attack(target)
 			_attack_cooldown = 1.0 / attack_speed
 		return
 
-	global_position.x += _facing * move_speed * delta
+	# March toward the enemy base, but never overshoot it — victory only by HP to 0.
+	var next_x: float = global_position.x + _facing * move_speed * delta
+	var enemy_base: ArenaBase = _get_enemy_base()
+	if enemy_base != null and enemy_base.is_alive:
+		var stand_off: float = minf(attack_range * 0.85, 0.95)
+		var siege_x: float = enemy_base.global_position.x - _facing * stand_off
+		if _facing > 0.0:
+			next_x = minf(next_x, siege_x)
+		else:
+			next_x = maxf(next_x, siege_x)
+	global_position.x = next_x
 	global_position.z = _lane_z
 	global_position.y = 0.35
 
@@ -134,12 +146,7 @@ func _build_visuals() -> void:
 
 	scale = _base_scale
 	add_child(_body)
-
-	_hp_bar = HpBar3D.new()
-	_hp_bar.bar_width = 0.9 + float(tier) * 0.15
-	_hp_bar.position = Vector3(0.0, 1.7 + float(tier) * 0.25, 0.0)
-	add_child(_hp_bar)
-	_hp_bar.set_ratio(1.0)
+	_hp_world_offset = Vector3(0.0, 1.7 + float(tier) * 0.35, 0.0)
 
 
 func _find_target() -> Node3D:
@@ -154,14 +161,14 @@ func _find_target() -> Node3D:
 		var other: LaneUnit = node
 		if not other.is_alive or other.side == side:
 			continue
-		var dist: float = _distance_to(other)
+		var dist: float = _engagement_distance_to(other)
 		if dist < best_dist:
 			best_dist = dist
 			best = other
 
 	var enemy_base: ArenaBase = _get_enemy_base()
 	if enemy_base != null and enemy_base.is_alive:
-		var base_dist: float = _distance_to(enemy_base)
+		var base_dist: float = _engagement_distance_to(enemy_base)
 		if base_dist < best_dist:
 			best = enemy_base
 
@@ -178,18 +185,21 @@ func _get_enemy_base() -> ArenaBase:
 	return null
 
 
-func _distance_to(target: Node3D) -> float:
-	return global_position.distance_to(target.global_position)
+func _engagement_distance_to(target: Node3D) -> float:
+	# Lane combat uses X distance so Z scatter does not block melee vs bases.
+	return absf(global_position.x - target.global_position.x)
 
 
 func _perform_attack(target: Node3D) -> void:
 	var target_armour: String = "armoured"
-	if target is LaneUnit:
-		target_armour = (target as LaneUnit).get_armour_type()
-	elif target is ArenaBase:
-		target_armour = (target as ArenaBase).get_armour_type()
+	if target.has_method("get_armour_type"):
+		target_armour = String(target.call("get_armour_type"))
 
 	var damage: int = compute_damage_against(target_armour)
+	# Bases always take armoured damage profile.
+	if target is ArenaBase:
+		damage = damage_vs_armoured
+
 	if attack_range > 2.0:
 		_spawn_projectile(target, damage)
 	else:
@@ -198,10 +208,8 @@ func _perform_attack(target: Node3D) -> void:
 
 
 func _apply_damage_to(target: Node3D, damage: int) -> void:
-	if target is LaneUnit:
-		(target as LaneUnit).take_damage(damage)
-	elif target is ArenaBase:
-		(target as ArenaBase).take_damage(damage)
+	if target != null and is_instance_valid(target) and target.has_method("take_damage"):
+		target.call("take_damage", damage)
 
 
 func _spawn_projectile(target: Node3D, damage: int) -> void:
@@ -252,7 +260,30 @@ func _punch_scale() -> void:
 	_flash_tween.tween_property(self, "scale", _base_scale, 0.08)
 
 
+func _create_hp_bar() -> void:
+	var layer: Node = get_tree().get_first_node_in_group("hp_bars_layer")
+	if layer == null and _arena != null:
+		layer = _arena.get_node_or_null("UI/HpBars")
+	if layer == null:
+		push_warning("LaneUnit: missing hp_bars_layer")
+		return
+	_hp_bar = HpBar2D.new()
+	layer.add_child(_hp_bar)
+	var width: float = 48.0 + float(tier) * 8.0
+	_hp_bar.bind(self, _hp_world_offset, Vector2(width, 8.0), false)
+	_hp_bar.set_ratio(1.0)
+
+
 func _die() -> void:
 	is_alive = false
+	if _hp_bar != null and is_instance_valid(_hp_bar):
+		_hp_bar.queue_free()
+		_hp_bar = null
 	died.emit(self)
 	queue_free()
+
+
+func _exit_tree() -> void:
+	if _hp_bar != null and is_instance_valid(_hp_bar):
+		_hp_bar.queue_free()
+		_hp_bar = null

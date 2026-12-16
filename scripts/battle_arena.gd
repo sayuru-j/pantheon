@@ -216,6 +216,10 @@ func _spawn_random_for_side(side: String) -> void:
 func _on_base_destroyed(side_name: String) -> void:
 	if _battle_over:
 		return
+	# Victory only after a base's HP has actually reached 0.
+	var fallen: ArenaBase = _left_base if side_name == "left" else _right_base
+	if fallen == null or fallen.current_hp > 0 or fallen.is_alive:
+		return
 	_battle_over = true
 	_auto_battle = false
 	if side_name == "left":
