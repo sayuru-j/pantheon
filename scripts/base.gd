@@ -66,13 +66,16 @@ func setup_from_data(data: Dictionary, arena: Node3D) -> void:
 	_refresh_hp_visuals()
 
 
-func take_damage(amount: int) -> void:
+func take_damage(amount: int, attacker_id: String = "", attacker_side: String = "") -> void:
 	if not is_alive or amount <= 0:
 		return
+	var applied: int = mini(amount, current_hp)
 	current_hp = maxi(current_hp - amount, 0)
 	hp_changed.emit(current_hp, max_hp)
 	_refresh_hp_visuals()
 	_flash_hit()
+	if _arena != null and _arena.has_method("report_damage"):
+		_arena.call("report_damage", attacker_id, attacker_side, applied, true)
 	if current_hp <= 0:
 		_defeat()
 
@@ -176,7 +179,7 @@ func _spawn_turret_projectile(target: LaneUnit, damage: int) -> void:
 		tween.tween_property(projectile, "rotation:y", TAU, travel)
 	tween.chain().tween_callback(func() -> void:
 		if is_instance_valid(target) and target.is_alive:
-			target.take_damage(damage)
+			target.take_damage(damage, "turret", side)
 		if is_instance_valid(projectile):
 			projectile.queue_free()
 	)

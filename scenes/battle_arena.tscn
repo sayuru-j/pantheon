@@ -378,7 +378,22 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.05, 0.04, 0.03, 0.45)
+color = Color(0.04, 0.03, 0.03, 0.62)
+
+[node name="SummaryCard" type="ColorRect" parent="UI/VictoryLayer"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -360.0
+offset_top = -260.0
+offset_right = 360.0
+offset_bottom = 260.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.07, 0.06, 0.92)
 
 [node name="VictoryLabel" type="Label" parent="UI/VictoryLayer"]
 layout_mode = 1
@@ -387,35 +402,74 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -280.0
-offset_top = -48.0
-offset_right = 280.0
-offset_bottom = 16.0
+offset_left = -340.0
+offset_top = -248.0
+offset_right = 340.0
+offset_bottom = -208.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(1, 0.92, 0.55, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.75)
 theme_override_constants/shadow_offset_x = 2
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 42
+theme_override_font_sizes/font_size = 30
 horizontal_alignment = 1
 vertical_alignment = 1
 text = "Victory"
 
-[node name="RestartLabel" type="Label" parent="UI/VictoryLayer"]
+[node name="SummaryBody" type="Label" parent="UI/VictoryLayer"]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -200.0
-offset_top = 24.0
-offset_right = 200.0
-offset_bottom = 56.0
+offset_left = -340.0
+offset_top = -200.0
+offset_right = 340.0
+offset_bottom = 210.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_colors/font_color = Color(0.92, 0.9, 0.85, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.93, 0.91, 0.86, 1)
+theme_override_font_sizes/font_size = 13
+horizontal_alignment = 0
+vertical_alignment = 0
+autowrap_mode = 0
+text = "Summary"
+
+[node name="FooterLabel" type="Label" parent="UI/VictoryLayer"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -340.0
+offset_top = 214.0
+offset_right = 340.0
+offset_bottom = 246.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.85, 0.82, 0.75, 1)
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
-text = "Press R to restart"
+text = "[R] Rematch     [C] Copy JSON Report"
+
+[node name="CopiedToast" type="Label" parent="UI/VictoryLayer"]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -80.0
+offset_top = 248.0
+offset_right = 80.0
+offset_bottom = 272.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.55, 0.95, 0.65, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 1
+text = "Copied!"

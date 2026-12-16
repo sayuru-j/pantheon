@@ -41,11 +41,16 @@ const SPAWN_STAGGER: float = 0.12
 @onready var _units_root: Node3D = $Units
 @onready var _victory_layer: Control = $UI/VictoryLayer
 @onready var _victory_label: Label = $UI/VictoryLayer/VictoryLabel
-@onready var _restart_label: Label = $UI/VictoryLayer/RestartLabel
+@onready var _summary_body: Label = $UI/VictoryLayer/SummaryBody
+@onready var _footer_label: Label = $UI/VictoryLayer/FooterLabel
+@onready var _copied_toast: Label = $UI/VictoryLayer/CopiedToast
 @onready var _help_label: Label = $UI/HelpLabel
 @onready var _wave_label: Label = $UI/MatchHud/WaveLabel
 @onready var _p1_panel: Label = $UI/MatchHud/P1Panel
 @onready var _p2_panel: Label = $UI/MatchHud/P2Panel
+
+var _match_stats: MatchStats = MatchStats.new()
+var _copied_toast_timer: float = 0.0
 
 var _camera_home: Vector3 = Vector3.ZERO
 var _look_at_home: Vector3 = Vector3.ZERO
@@ -81,7 +86,9 @@ func _ready() -> void:
 	_setup_camera()
 	_cache_unit_lists()
 	_wire_bases()
+	_match_stats.reset()
 	_victory_layer.visible = false
+	_copied_toast.visible = false
 	_set_time_scale(1.0)
 	_refresh_match_hud()
 	_refresh_help_label()
@@ -96,9 +103,15 @@ func _process(delta: float) -> void:
 		_update_camera_pan(delta)
 	_setup_camera()
 
+	if _copied_toast_timer > 0.0:
+		_copied_toast_timer = maxf(_copied_toast_timer - delta / maxf(Engine.time_scale, 0.001), 0.0)
+		if _copied_toast_timer <= 0.0 and _copied_toast:
+			_copied_toast.visible = false
+
 	if _battle_over:
 		return
 
+	_match_stats.add_sim_time(delta)
 	_process_spawn_queue(delta)
 
 	if not _wave_resolving:
@@ -152,6 +165,10 @@ func _input(event: InputEvent) -> void:
 			if _battle_over:
 				get_tree().reload_current_scene()
 				get_viewport().set_input_as_handled()
+		KEY_C:
+			if _battle_over:
+				_copy_stats_json()
+				get_viewport().set_input_as_handled()
 		KEY_W:
 			if not _battle_over:
 				_cycle_selection(true, -1)
@@ -197,7 +214,9 @@ func _disable_hud_focus() -> void:
 		_p2_panel,
 		_victory_layer,
 		_victory_label,
-		_restart_label,
+		_summary_body,
+		_footer_label,
+		_copied_toast,
 	]:
 		if node is Control:
 			(node as Control).focus_mode = Control.FOCUS_NONE
@@ -251,6 +270,12 @@ func spawn_unit(unit_id: String, side: String) -> LaneUnit:
 	_units_root.add_child(unit)
 	unit.global_position = spawn_pos
 	unit.setup(data, side, self, lane_z)
+	_match_stats.record_spawn(
+		side,
+		unit_id,
+		String(data.get("display_name", unit_id)),
+		int(data.get("cost", 0))
+	)
 	return unit
 
 
@@ -347,11 +372,20 @@ func _process_spawn_queue(delta: float) -> void:
 func _finish_wave_resolve() -> void:
 	if not _wave_resolving:
 		return
+	_match_stats.waves_completed += 1
 	_wave_number += 1
 	_wave_timer = wave_interval
 	_wave_resolving = false
 	_refresh_match_hud()
 	_refresh_help_label()
+
+
+func report_damage(attacker_id: String, attacker_side: String, amount: int, to_enemy_base: bool) -> void:
+	_match_stats.record_damage(attacker_id, attacker_side, amount, to_enemy_base)
+
+
+func report_kill(attacker_id: String, attacker_side: String) -> void:
+	_match_stats.record_kill(attacker_id, attacker_side)
 
 
 func _income_for_wave(wave_number: int) -> int:
@@ -446,14 +480,30 @@ func _on_base_destroyed(side_name: String) -> void:
 	_spawn_queue.clear()
 	_clear_projectiles()
 	var winner_side: String = "right" if side_name == "left" else "left"
+	var winner_name: String = "Vibhishana Wins!" if side_name == "left" else "Kataragama Wins!"
+	_match_stats.set_winner(winner_side, winner_name)
 	_play_victory_celebration(winner_side)
-	if side_name == "left":
-		_victory_label.text = "Vibhishana Wins!"
-	else:
-		_victory_label.text = "Kataragama Wins!"
-	_restart_label.text = "Press R to restart"
-	_victory_layer.visible = true
+	_show_match_summary(winner_name)
 	_refresh_help_label()
+
+
+func _show_match_summary(winner_name: String) -> void:
+	_victory_label.text = winner_name
+	# Summary body skips the duplicate winner line from build_summary_text.
+	var full: String = _match_stats.build_summary_text()
+	var lines: PackedStringArray = full.split("\n")
+	if lines.size() > 1:
+		lines.remove_at(0)
+	_summary_body.text = "\n".join(lines)
+	_footer_label.text = "[R] Rematch     [C] Copy JSON Report"
+	_copied_toast.visible = false
+	_victory_layer.visible = true
+
+
+func _copy_stats_json() -> void:
+	DisplayServer.clipboard_set(_match_stats.to_json_report())
+	_copied_toast.visible = true
+	_copied_toast_timer = 1.6
 
 
 func _play_victory_celebration(winner_side: String) -> void:
@@ -525,7 +575,7 @@ func _refresh_help_label() -> void:
 	var cam_text: String = "Scroll zoom  |  A/D pan when zoomed (%.2fx)" % _zoom
 	var pick_text: String = "P1 W/S select  |  P2 Up/Down select%s" % (" (CPU)" if _p2_is_cpu else "")
 	if _battle_over:
-		_help_label.text = "%s  |  R restart\n%s" % [speed_text, cam_text]
+		_help_label.text = "%s  |  R rematch  |  C copy JSON\n%s" % [speed_text, cam_text]
 		return
 	_help_label.text = "%s\n%s\n%s" % [pick_text, speed_text, cam_text]
 

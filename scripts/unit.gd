@@ -112,7 +112,7 @@ func _physics_process(delta: float) -> void:
 	_clamp_to_lane()
 
 
-func take_damage(amount: int) -> void:
+func take_damage(amount: int, attacker_id: String = "", attacker_side: String = "") -> void:
 	if not is_alive or amount <= 0:
 		return
 	var mitigated: int = _mitigate_incoming_damage(amount)
@@ -120,7 +120,11 @@ func take_damage(amount: int) -> void:
 	if _hp_bar:
 		_hp_bar.set_ratio(float(current_hp) / float(max_hp))
 	_flash_hit()
+	if _arena != null and _arena.has_method("report_damage"):
+		_arena.call("report_damage", attacker_id, attacker_side, mitigated, false)
 	if current_hp <= 0:
+		if _arena != null and _arena.has_method("report_kill"):
+			_arena.call("report_kill", attacker_id, attacker_side)
 		_die()
 
 
@@ -443,12 +447,12 @@ func _apply_cleave(primary: LaneUnit, primary_damage: int) -> void:
 		if not other.is_alive or other.side == side:
 			continue
 		if primary.global_position.distance_to(other.global_position) <= 2.0:
-			other.take_damage(splash)
+			other.take_damage(splash, unit_id, side)
 
 
 func _apply_damage_to(target: Node3D, damage: int) -> void:
 	if target != null and is_instance_valid(target) and target.has_method("take_damage"):
-		target.call("take_damage", damage)
+		target.call("take_damage", damage, unit_id, side)
 
 
 func _spawn_projectile(target: Node3D, damage: int) -> void:
