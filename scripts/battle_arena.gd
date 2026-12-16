@@ -64,6 +64,8 @@ var _p1_selected_index: int = 0
 var _p2_selected_index: int = 0
 var _p2_is_cpu: bool = true
 var _wave_resolving: bool = false
+var _spawn_queue: Array[Dictionary] = []
+var _spawn_stagger_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -96,6 +98,8 @@ func _process(delta: float) -> void:
 
 	if _battle_over:
 		return
+
+	_process_spawn_queue(delta)
 
 	if not _wave_resolving:
 		_wave_timer = maxf(_wave_timer - delta, 0.0)
@@ -206,11 +210,12 @@ func _disable_hud_focus() -> void:
 
 
 func get_spawn_position(side: String) -> Vector3:
+	# Always in front of the owning base, toward lane center — never behind.
 	match side.to_lower():
 		"left":
-			return _left_spawn.global_position
+			return Vector3(_left_spawn.global_position.x, 0.35, 0.0)
 		"right":
-			return _right_spawn.global_position
+			return Vector3(_right_spawn.global_position.x, 0.35, 0.0)
 		_:
 			push_warning("Unknown spawn side '%s'; expected 'left' or 'right'." % side)
 			return Vector3.ZERO
@@ -219,9 +224,9 @@ func get_spawn_position(side: String) -> Vector3:
 func get_enemy_base_x(side: String) -> float:
 	match side.to_lower():
 		"left":
-			return lane_max_x + 2.5
+			return _right_base.global_position.x - 1.5
 		"right":
-			return lane_min_x - 2.5
+			return _left_base.global_position.x + 1.5
 		_:
 			push_warning("Unknown side '%s'; expected 'left' or 'right'." % side)
 			return 0.0
@@ -239,6 +244,10 @@ func spawn_unit(unit_id: String, side: String) -> LaneUnit:
 	var lane_z: float = randf_range(-lane_half_width, lane_half_width)
 	var spawn_pos: Vector3 = get_spawn_position(side)
 	spawn_pos.z = lane_z
+	# Safety: never allow spawn X behind either base.
+	var x_min: float = _left_base.global_position.x + 1.5
+	var x_max: float = _right_base.global_position.x - 1.5
+	spawn_pos.x = clampf(spawn_pos.x, x_min, x_max)
 	_units_root.add_child(unit)
 	unit.global_position = spawn_pos
 	unit.setup(data, side, self, lane_z)
@@ -281,6 +290,8 @@ func _trigger_wave() -> void:
 		return
 	_wave_resolving = true
 	_wave_timer = 0.0
+	_spawn_queue.clear()
+	_spawn_stagger_timer = 0.0
 
 	var income: int = _income_for_wave(_wave_number)
 	_p1_mana += income
@@ -291,30 +302,20 @@ func _trigger_wave() -> void:
 
 	var p1_unit: Dictionary = _selected_unit_data(true)
 	var p2_unit: Dictionary = _selected_unit_data(false)
-	var p1_count: int = _affordable_count(_p1_mana, p1_unit)
-	var p2_count: int = _affordable_count(_p2_mana, p2_unit)
+	_enqueue_wave_batch("left", p1_unit, _affordable_count(_p1_mana, p1_unit))
+	_enqueue_wave_batch("right", p2_unit, _affordable_count(_p2_mana, p2_unit))
 
-	await _spawn_wave_batch("left", p1_unit, p1_count)
-	if _battle_over:
-		_wave_resolving = false
-		return
-	await _spawn_wave_batch("right", p2_unit, p2_count)
-
-	_wave_number += 1
-	_wave_timer = wave_interval
-	_wave_resolving = false
-	_refresh_match_hud()
-	_refresh_help_label()
+	# If nothing to spawn, close the wave immediately.
+	if _spawn_queue.is_empty():
+		_finish_wave_resolve()
 
 
-func _spawn_wave_batch(side: String, unit_data: Dictionary, count: int) -> void:
+func _enqueue_wave_batch(side: String, unit_data: Dictionary, count: int) -> void:
 	if unit_data.is_empty() or count <= 0:
 		return
 	var unit_id: String = String(unit_data.get("unit_id", ""))
 	var cost: int = int(unit_data.get("cost", 0))
-	for i: int in range(count):
-		if _battle_over:
-			return
+	for _i: int in range(count):
 		if side == "left":
 			if _p1_mana < cost:
 				break
@@ -323,10 +324,34 @@ func _spawn_wave_batch(side: String, unit_data: Dictionary, count: int) -> void:
 			if _p2_mana < cost:
 				break
 			_p2_mana -= cost
-		spawn_unit(unit_id, side)
-		_refresh_match_hud()
-		if i < count - 1:
-			await get_tree().create_timer(SPAWN_STAGGER).timeout
+		_spawn_queue.append({"side": side, "unit_id": unit_id})
+
+
+func _process_spawn_queue(delta: float) -> void:
+	if not _wave_resolving:
+		return
+	if _spawn_queue.is_empty():
+		_finish_wave_resolve()
+		return
+
+	_spawn_stagger_timer -= delta
+	if _spawn_stagger_timer > 0.0:
+		return
+
+	_spawn_stagger_timer = SPAWN_STAGGER
+	var job: Dictionary = _spawn_queue.pop_front()
+	spawn_unit(String(job.get("unit_id", "")), String(job.get("side", "left")))
+	_refresh_match_hud()
+
+
+func _finish_wave_resolve() -> void:
+	if not _wave_resolving:
+		return
+	_wave_number += 1
+	_wave_timer = wave_interval
+	_wave_resolving = false
+	_refresh_match_hud()
+	_refresh_help_label()
 
 
 func _income_for_wave(wave_number: int) -> int:

@@ -4,6 +4,8 @@ class_name LaneUnit
 
 signal died(unit: LaneUnit)
 
+const BASE_FRONT_MARGIN: float = 1.5
+
 var unit_id: String = ""
 var display_name: String = ""
 var side: String = "left"
@@ -21,19 +23,23 @@ var is_alive: bool = true
 var _arena: Node3D
 var _body: MeshInstance3D
 var _body_mat: StandardMaterial3D
-var _hp_bar: HpBar2D
+var _hp_bar: HpBar3D
 var _lane_z: float = 0.0
+var _lane_half_width: float = 2.5
 var _attack_cooldown: float = 0.0
 var _base_scale: Vector3 = Vector3.ONE
 var _flash_tween: Tween
 var _facing: float = 1.0
-var _hp_world_offset: Vector3 = Vector3(0.0, 2.0, 0.0)
 
 
 func setup(data: Dictionary, unit_side: String, arena: Node3D, lane_z: float) -> void:
 	_arena = arena
 	side = unit_side
 	_lane_z = lane_z
+	if arena != null:
+		var half_w: Variant = arena.get("lane_half_width")
+		if typeof(half_w) == TYPE_FLOAT or typeof(half_w) == TYPE_INT:
+			_lane_half_width = float(half_w)
 	unit_id = String(data.get("unit_id", ""))
 	display_name = String(data.get("display_name", unit_id))
 	tier = int(data.get("tier", 1))
@@ -48,6 +54,7 @@ func setup(data: Dictionary, unit_side: String, arena: Node3D, lane_z: float) ->
 	_facing = 1.0 if side == "left" else -1.0
 	_build_visuals()
 	_create_hp_bar()
+	_clamp_to_lane()
 	add_to_group("units")
 	add_to_group("%s_units" % side)
 
@@ -62,21 +69,26 @@ func _physics_process(delta: float) -> void:
 		if _attack_cooldown <= 0.0:
 			_perform_attack(target)
 			_attack_cooldown = 1.0 / attack_speed
+		_clamp_to_lane()
 		return
 
-	# March toward the enemy base, but never overshoot it — victory only by HP to 0.
-	var next_x: float = global_position.x + _facing * move_speed * delta
-	var enemy_base: ArenaBase = _get_enemy_base()
-	if enemy_base != null and enemy_base.is_alive:
-		var stand_off: float = minf(attack_range * 0.85, 0.95)
-		var siege_x: float = enemy_base.global_position.x - _facing * stand_off
-		if _facing > 0.0:
-			next_x = minf(next_x, siege_x)
-		else:
-			next_x = maxf(next_x, siege_x)
-	global_position.x = next_x
-	global_position.z = _lane_z
+	var move_dir: float = _facing
+	var distance_to_target: float = INF
+	if target != null:
+		var target_x: float = _target_x(target)
+		var dx: float = target_x - global_position.x
+		distance_to_target = absf(dx)
+		if distance_to_target > 0.05:
+			move_dir = signf(dx)
+
+	# Never overshoot the target in one frame — critical at high time_scale.
+	var step: float = move_speed * delta
+	if target != null and distance_to_target < INF:
+		step = minf(step, maxf(0.0, distance_to_target - attack_range * 0.9))
+	global_position.x += step * move_dir
 	global_position.y = 0.35
+	global_position.z = _lane_z
+	_clamp_to_lane()
 
 
 func take_damage(amount: int) -> void:
@@ -144,14 +156,13 @@ func _build_visuals() -> void:
 			hat.material_override = _body_mat
 			add_child(hat)
 
-	scale = _base_scale
+	_body.scale = _base_scale
 	add_child(_body)
-	_hp_world_offset = Vector3(0.0, 1.7 + float(tier) * 0.35, 0.0)
 
 
 func _find_target() -> Node3D:
-	var best: Node3D = null
-	var best_dist: float = INF
+	var best_unit: LaneUnit = null
+	var best_unit_dist: float = INF
 
 	for node: Node in get_tree().get_nodes_in_group("units"):
 		if node == self:
@@ -162,17 +173,17 @@ func _find_target() -> Node3D:
 		if not other.is_alive or other.side == side:
 			continue
 		var dist: float = _engagement_distance_to(other)
-		if dist < best_dist:
-			best_dist = dist
-			best = other
+		if dist < best_unit_dist:
+			best_unit_dist = dist
+			best_unit = other
+
+	if best_unit != null:
+		return best_unit
 
 	var enemy_base: ArenaBase = _get_enemy_base()
 	if enemy_base != null and enemy_base.is_alive:
-		var base_dist: float = _engagement_distance_to(enemy_base)
-		if base_dist < best_dist:
-			best = enemy_base
-
-	return best
+		return enemy_base
+	return null
 
 
 func _get_enemy_base() -> ArenaBase:
@@ -185,9 +196,40 @@ func _get_enemy_base() -> ArenaBase:
 	return null
 
 
+func _base_front_x(base: ArenaBase) -> float:
+	# Front edge facing the lane center.
+	if base.side == "left":
+		return base.global_position.x + BASE_FRONT_MARGIN
+	return base.global_position.x - BASE_FRONT_MARGIN
+
+
+func _target_x(target: Node3D) -> float:
+	if target is ArenaBase:
+		return _base_front_x(target as ArenaBase)
+	return target.global_position.x
+
+
 func _engagement_distance_to(target: Node3D) -> float:
-	# Lane combat uses X distance so Z scatter does not block melee vs bases.
-	return absf(global_position.x - target.global_position.x)
+	return absf(global_position.x - _target_x(target))
+
+
+func _clamp_to_lane() -> void:
+	var x_min: float = -17.0
+	var x_max: float = 17.0
+	var left_base: ArenaBase = null
+	var right_base: ArenaBase = null
+	if _arena != null:
+		left_base = _arena.get_node_or_null("LeftBase") as ArenaBase
+		right_base = _arena.get_node_or_null("RightBase") as ArenaBase
+	if left_base != null:
+		x_min = left_base.global_position.x + BASE_FRONT_MARGIN
+	if right_base != null:
+		x_max = right_base.global_position.x - BASE_FRONT_MARGIN
+
+	global_position.x = clampf(global_position.x, x_min, x_max)
+	global_position.z = clampf(global_position.z, -_lane_half_width, _lane_half_width)
+	_lane_z = global_position.z
+	global_position.y = 0.35
 
 
 func _perform_attack(target: Node3D) -> void:
@@ -196,7 +238,6 @@ func _perform_attack(target: Node3D) -> void:
 		target_armour = String(target.call("get_armour_type"))
 
 	var damage: int = compute_damage_against(target_armour)
-	# Bases always take armoured damage profile.
 	if target is ArenaBase:
 		damage = damage_vs_armoured
 
@@ -227,7 +268,7 @@ func _spawn_projectile(target: Node3D, damage: int) -> void:
 	projectile.global_position = global_position + Vector3(0.0, 1.0, 0.0)
 	_arena.add_child(projectile)
 
-	var end_pos: Vector3 = target.global_position + Vector3(0.0, 1.0, 0.0)
+	var end_pos: Vector3 = Vector3(_target_x(target), 1.0, target.global_position.z)
 	var tween := projectile.create_tween()
 	tween.tween_property(projectile, "global_position", end_pos, 0.18)
 	tween.finished.connect(func() -> void:
@@ -252,39 +293,26 @@ func _flash_hit() -> void:
 
 
 func _punch_scale() -> void:
+	if _body == null:
+		return
 	if _flash_tween and _flash_tween.is_valid():
 		_flash_tween.kill()
-	scale = _base_scale
+	_body.scale = _base_scale
 	_flash_tween = create_tween()
-	_flash_tween.tween_property(self, "scale", _base_scale * 1.12, 0.05)
-	_flash_tween.tween_property(self, "scale", _base_scale, 0.08)
+	_flash_tween.tween_property(_body, "scale", _base_scale * 1.12, 0.05)
+	_flash_tween.tween_property(_body, "scale", _base_scale, 0.08)
 
 
 func _create_hp_bar() -> void:
-	var layer: Node = get_tree().get_first_node_in_group("hp_bars_layer")
-	if layer == null and _arena != null:
-		layer = _arena.get_node_or_null("UI/HpBars")
-	if layer == null:
-		push_warning("LaneUnit: missing hp_bars_layer")
-		return
-	_hp_bar = HpBar2D.new()
-	layer.add_child(_hp_bar)
-	# Narrow bars so dense waves stay readable.
-	var width: float = 24.0 + float(tier) * 4.0
-	_hp_bar.bind(self, _hp_world_offset, Vector2(width, 5.0), false)
+	_hp_bar = HpBar3D.new()
+	_hp_bar.bar_width = 0.7
+	_hp_bar.bar_height = 0.1
+	_hp_bar.position = Vector3(0.0, 1.5, 0.0)
+	add_child(_hp_bar)
 	_hp_bar.set_ratio(1.0)
 
 
 func _die() -> void:
 	is_alive = false
-	if _hp_bar != null and is_instance_valid(_hp_bar):
-		_hp_bar.queue_free()
-		_hp_bar = null
 	died.emit(self)
 	queue_free()
-
-
-func _exit_tree() -> void:
-	if _hp_bar != null and is_instance_valid(_hp_bar):
-		_hp_bar.queue_free()
-		_hp_bar = null
