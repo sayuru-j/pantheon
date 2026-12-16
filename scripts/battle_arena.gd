@@ -498,14 +498,17 @@ func _build_side_panel_text(is_p1: bool) -> String:
 	for i: int in range(roster.size()):
 		var data: Dictionary = roster[i]
 		var marker: String = ">" if i == selected else " "
+		var special_raw: Variant = data.get("special_ability", null)
+		var special_tag: String = "" if special_raw == null else " *"
 		lines.append(
-			"%s %s  [%d]  %s  t%d"
+			"%s %s  [%d]  %s  t%d%s"
 			% [
 				marker,
 				String(data.get("display_name", data.get("unit_id", "?"))),
 				int(data.get("cost", 0)),
 				String(data.get("armour_type", "?")),
 				int(data.get("tier", 0)),
+				special_tag,
 			]
 		)
 	return "\n".join(lines)

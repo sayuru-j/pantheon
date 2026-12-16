@@ -1,6 +1,6 @@
 extends Node3D
 class_name LaneUnit
-## Greybox lane unit: march, acquire targets, attack, and die.
+## Greybox lane unit: march, acquire targets, attack, specials, and die.
 
 signal died(unit: LaneUnit)
 
@@ -12,6 +12,7 @@ var side: String = "left"
 var tier: int = 1
 var armour_type: String = "light"
 var move_speed: float = 2.0
+var base_move_speed: float = 2.0
 var damage_vs_light: int = 10
 var damage_vs_armoured: int = 10
 var attack_range: float = 1.1
@@ -19,6 +20,7 @@ var attack_speed: float = 1.0
 var max_hp: int = 100
 var current_hp: int = 100
 var is_alive: bool = true
+var special_ability: String = ""
 
 var _arena: Node3D
 var _body: MeshInstance3D
@@ -34,6 +36,14 @@ var _celebrating: bool = false
 var _celebrate_time: float = 0.0
 var _celebrate_base_y: float = 0.35
 
+# Special state
+var _charge_used: bool = false
+var _burn_timer: float = 0.0
+var _burn_tick: float = 0.0
+var _slow_timer: float = 0.0
+var _mantra_timer: float = 0.0
+var _natural_color: Color = Color.WHITE
+
 
 func setup(data: Dictionary, unit_side: String, arena: Node3D, lane_z: float) -> void:
 	_arena = arena
@@ -47,13 +57,16 @@ func setup(data: Dictionary, unit_side: String, arena: Node3D, lane_z: float) ->
 	display_name = String(data.get("display_name", unit_id))
 	tier = int(data.get("tier", 1))
 	armour_type = String(data.get("armour_type", "light"))
-	move_speed = float(data.get("move_speed", 2.0))
+	base_move_speed = float(data.get("move_speed", 2.0))
+	move_speed = base_move_speed
 	damage_vs_light = int(data.get("damage_vs_light", 10))
 	damage_vs_armoured = int(data.get("damage_vs_armoured", 10))
 	attack_range = float(data.get("range", 1.1))
 	attack_speed = maxf(float(data.get("attack_speed", 1.0)), 0.05)
 	max_hp = int(data.get("hp", 100))
 	current_hp = max_hp
+	var special_raw: Variant = data.get("special_ability", null)
+	special_ability = "" if special_raw == null else String(special_raw)
 	_facing = 1.0 if side == "left" else -1.0
 	_build_visuals()
 	_create_hp_bar()
@@ -68,13 +81,16 @@ func _physics_process(delta: float) -> void:
 	if _celebrating:
 		_process_celebration(delta)
 		return
+
+	_tick_status_effects(delta)
+	_tick_mantra(delta)
 	_attack_cooldown = maxf(_attack_cooldown - delta, 0.0)
 
 	var target: Node3D = _find_target()
 	if target != null and _engagement_distance_to(target) <= attack_range:
 		if _attack_cooldown <= 0.0:
 			_perform_attack(target)
-			_attack_cooldown = 1.0 / attack_speed
+			_attack_cooldown = 1.0 / _effective_attack_speed()
 		_clamp_to_lane()
 		return
 
@@ -87,8 +103,7 @@ func _physics_process(delta: float) -> void:
 		if distance_to_target > 0.05:
 			move_dir = signf(dx)
 
-	# Never overshoot the target in one frame — critical at high time_scale.
-	var step: float = move_speed * delta
+	var step: float = _effective_move_speed() * delta
 	if target != null and distance_to_target < INF:
 		step = minf(step, maxf(0.0, distance_to_target - attack_range * 0.9))
 	global_position.x += step * move_dir
@@ -98,14 +113,33 @@ func _physics_process(delta: float) -> void:
 
 
 func take_damage(amount: int) -> void:
-	if not is_alive:
+	if not is_alive or amount <= 0:
 		return
-	current_hp = maxi(current_hp - amount, 0)
+	var mitigated: int = _mitigate_incoming_damage(amount)
+	current_hp = maxi(current_hp - mitigated, 0)
 	if _hp_bar:
 		_hp_bar.set_ratio(float(current_hp) / float(max_hp))
 	_flash_hit()
 	if current_hp <= 0:
 		_die()
+
+
+func heal(amount: int) -> void:
+	if not is_alive or amount <= 0 or current_hp >= max_hp:
+		return
+	current_hp = mini(current_hp + amount, max_hp)
+	if _hp_bar:
+		_hp_bar.set_ratio(float(current_hp) / float(max_hp))
+	_flash_heal()
+
+
+func apply_burn(duration: float = 3.0) -> void:
+	_burn_timer = maxf(_burn_timer, duration)
+
+
+func apply_slow(duration: float = 2.0) -> void:
+	_slow_timer = maxf(_slow_timer, duration)
+	_update_slow_tint()
 
 
 func get_armour_type() -> String:
@@ -124,6 +158,98 @@ func compute_damage_against(target_armour: String) -> int:
 			return damage_vs_armoured
 
 
+func _effective_attack_speed() -> float:
+	var rate: float = attack_speed
+	if special_ability == "fury_haste" and current_hp < max_hp * 0.5:
+		rate *= 1.25
+	return maxf(rate, 0.05)
+
+
+func _effective_move_speed() -> float:
+	if _slow_timer > 0.0:
+		return base_move_speed * 0.55
+	return base_move_speed
+
+
+func _mitigate_incoming_damage(amount: int) -> int:
+	var mult: float = 1.0
+	if special_ability == "oath_guard_damage_share" and _has_nearby_ally(2.5):
+		mult *= 0.8
+	if _is_inside_royal_decree_aura():
+		mult *= 0.8
+	return maxi(int(round(float(amount) * mult)), 1) if amount > 0 else 0
+
+
+func _has_nearby_ally(radius: float) -> bool:
+	for node: Node in get_tree().get_nodes_in_group("%s_units" % side):
+		if node == self or not (node is LaneUnit):
+			continue
+		var ally: LaneUnit = node
+		if ally.is_alive and global_position.distance_to(ally.global_position) <= radius:
+			return true
+	return false
+
+
+func _is_inside_royal_decree_aura() -> bool:
+	for node: Node in get_tree().get_nodes_in_group("%s_units" % side):
+		if not (node is LaneUnit):
+			continue
+		var ally: LaneUnit = node
+		if not ally.is_alive or ally.special_ability != "royal_decree_shield_aura":
+			continue
+		if global_position.distance_to(ally.global_position) <= 4.0:
+			return true
+	return false
+
+
+func _tick_status_effects(delta: float) -> void:
+	if _burn_timer > 0.0:
+		_burn_timer -= delta
+		_burn_tick += delta
+		while _burn_tick >= 1.0:
+			_burn_tick -= 1.0
+			# Direct HP loss so burn bypasses mitigation recursion edge cases.
+			current_hp = maxi(current_hp - 6, 0)
+			if _hp_bar:
+				_hp_bar.set_ratio(float(current_hp) / float(max_hp))
+			if current_hp <= 0:
+				_die()
+				return
+		if _burn_timer <= 0.0:
+			_burn_tick = 0.0
+
+	if _slow_timer > 0.0:
+		_slow_timer -= delta
+		if _slow_timer <= 0.0:
+			_slow_timer = 0.0
+			_update_slow_tint()
+
+
+func _tick_mantra(delta: float) -> void:
+	if special_ability != "mantra_heal_armour_buff":
+		return
+	_mantra_timer += delta
+	if _mantra_timer < 3.0:
+		return
+	_mantra_timer = 0.0
+	var best: LaneUnit = null
+	var best_missing: int = 0
+	for node: Node in get_tree().get_nodes_in_group("%s_units" % side):
+		if not (node is LaneUnit):
+			continue
+		var ally: LaneUnit = node
+		if not ally.is_alive:
+			continue
+		if global_position.distance_to(ally.global_position) > 5.5:
+			continue
+		var missing: int = ally.max_hp - ally.current_hp
+		if missing > best_missing:
+			best_missing = missing
+			best = ally
+	if best != null:
+		best.heal(25)
+
+
 func _build_visuals() -> void:
 	_body = MeshInstance3D.new()
 	_body_mat = StandardMaterial3D.new()
@@ -131,7 +257,10 @@ func _build_visuals() -> void:
 		_body_mat.albedo_color = Color(0.72, 0.18, 0.14, 1.0) if tier < 3 else Color(0.85, 0.55, 0.15, 1.0)
 	else:
 		_body_mat.albedo_color = Color(0.88, 0.9, 0.92, 1.0) if tier < 3 else Color(0.35, 0.75, 0.72, 1.0)
+	if tier >= 5:
+		_body_mat.albedo_color = Color(0.78, 0.22, 0.12, 1.0) if side == "left" else Color(0.75, 0.82, 0.95, 1.0)
 	_body_mat.roughness = 0.7
+	_natural_color = _body_mat.albedo_color
 	_body.material_override = _body_mat
 
 	match tier:
@@ -148,32 +277,72 @@ func _build_visuals() -> void:
 			_body.mesh = box
 			_body.position.y = 0.7
 			_base_scale = Vector3(1.15, 1.15, 1.15)
-		_:
+		3:
 			var tall := BoxMesh.new()
 			tall.size = Vector3(0.45, 1.55, 0.45)
 			_body.mesh = tall
 			_body.position.y = 0.9
-			_base_scale = Vector3(1.0, 1.25, 1.0)
-			var hat := MeshInstance3D.new()
-			var hat_mesh := BoxMesh.new()
-			hat_mesh.size = Vector3(0.7, 0.18, 0.7)
-			hat.mesh = hat_mesh
-			hat.position.y = 1.75
-			hat.material_override = _body_mat
-			add_child(hat)
+			_base_scale = Vector3(1.05, 1.3, 1.05)
+			_add_hat(1.75, 0.7, false)
+		4:
+			var lancer := BoxMesh.new()
+			lancer.size = Vector3(0.55, 1.7, 0.55)
+			_body.mesh = lancer
+			_body.position.y = 1.0
+			_base_scale = Vector3(1.25, 1.45, 1.25)
+			_add_hat(2.0, 0.85, true)
+		_:
+			var closer := BoxMesh.new()
+			closer.size = Vector3(0.85, 2.1, 0.85)
+			_body.mesh = closer
+			_body.position.y = 1.2
+			_base_scale = Vector3(1.45, 1.7, 1.45)
+			_add_hat(2.45, 1.1, true)
+			_add_crown_ring(2.7)
 
 	_body.scale = _base_scale
 	add_child(_body)
 
 
+func _add_hat(y: float, size: float, gold: bool) -> void:
+	var hat := MeshInstance3D.new()
+	var hat_mesh := BoxMesh.new()
+	hat_mesh.size = Vector3(size, 0.18, size)
+	hat.mesh = hat_mesh
+	hat.position.y = y
+	if gold:
+		var gold_mat := StandardMaterial3D.new()
+		gold_mat.albedo_color = Color(0.9, 0.72, 0.2, 1.0)
+		gold_mat.metallic = 0.7
+		gold_mat.roughness = 0.35
+		hat.material_override = gold_mat
+	else:
+		hat.material_override = _body_mat
+	add_child(hat)
+
+
+func _add_crown_ring(y: float) -> void:
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.2
+	torus.outer_radius = 0.45
+	ring.mesh = torus
+	ring.position.y = y
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color(1.0, 0.82, 0.25, 1.0)
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color(1.0, 0.85, 0.3, 1.0)
+	gold_mat.emission_energy_multiplier = 1.2
+	gold_mat.metallic = 0.8
+	ring.material_override = gold_mat
+	add_child(ring)
+
+
 func _find_target() -> Node3D:
 	var best_unit: LaneUnit = null
 	var best_unit_dist: float = INF
-
 	for node: Node in get_tree().get_nodes_in_group("units"):
-		if node == self:
-			continue
-		if not (node is LaneUnit):
+		if node == self or not (node is LaneUnit):
 			continue
 		var other: LaneUnit = node
 		if not other.is_alive or other.side == side:
@@ -182,10 +351,8 @@ func _find_target() -> Node3D:
 		if dist < best_unit_dist:
 			best_unit_dist = dist
 			best_unit = other
-
 	if best_unit != null:
 		return best_unit
-
 	var enemy_base: ArenaBase = _get_enemy_base()
 	if enemy_base != null and enemy_base.is_alive:
 		return enemy_base
@@ -203,7 +370,6 @@ func _get_enemy_base() -> ArenaBase:
 
 
 func _base_front_x(base: ArenaBase) -> float:
-	# Front edge facing the lane center.
 	if base.side == "left":
 		return base.global_position.x + BASE_FRONT_MARGIN
 	return base.global_position.x - BASE_FRONT_MARGIN
@@ -222,16 +388,13 @@ func _engagement_distance_to(target: Node3D) -> float:
 func _clamp_to_lane() -> void:
 	var x_min: float = -17.0
 	var x_max: float = 17.0
-	var left_base: ArenaBase = null
-	var right_base: ArenaBase = null
 	if _arena != null:
-		left_base = _arena.get_node_or_null("LeftBase") as ArenaBase
-		right_base = _arena.get_node_or_null("RightBase") as ArenaBase
-	if left_base != null:
-		x_min = left_base.global_position.x + BASE_FRONT_MARGIN
-	if right_base != null:
-		x_max = right_base.global_position.x - BASE_FRONT_MARGIN
-
+		var left_base: ArenaBase = _arena.get_node_or_null("LeftBase") as ArenaBase
+		var right_base: ArenaBase = _arena.get_node_or_null("RightBase") as ArenaBase
+		if left_base != null:
+			x_min = left_base.global_position.x + BASE_FRONT_MARGIN
+		if right_base != null:
+			x_max = right_base.global_position.x - BASE_FRONT_MARGIN
 	global_position.x = clampf(global_position.x, x_min, x_max)
 	global_position.z = clampf(global_position.z, -_lane_half_width, _lane_half_width)
 	_lane_z = global_position.z
@@ -242,7 +405,6 @@ func _perform_attack(target: Node3D) -> void:
 	var target_armour: String = "armoured"
 	if target.has_method("get_armour_type"):
 		target_armour = String(target.call("get_armour_type"))
-
 	var damage: int = compute_damage_against(target_armour)
 	if target is ArenaBase:
 		damage = damage_vs_armoured
@@ -250,8 +412,38 @@ func _perform_attack(target: Node3D) -> void:
 	if attack_range > 2.0:
 		_spawn_projectile(target, damage)
 	else:
-		_apply_damage_to(target, damage)
+		_resolve_hit(target, damage)
 		_punch_scale()
+
+
+func _resolve_hit(target: Node3D, damage: int) -> void:
+	var final_damage: int = damage
+	if special_ability == "charge_first_hit" and not _charge_used:
+		final_damage = int(round(float(damage) * 1.8))
+		_charge_used = true
+
+	_apply_damage_to(target, final_damage)
+
+	if special_ability == "burn_dot" and target is LaneUnit:
+		(target as LaneUnit).apply_burn(3.0)
+	if special_ability == "dharma_root_slow" and target is LaneUnit:
+		(target as LaneUnit).apply_slow(2.0)
+	if special_ability == "vel_cleave_aoe" and target is LaneUnit:
+		_apply_cleave(target as LaneUnit, final_damage)
+
+
+func _apply_cleave(primary: LaneUnit, primary_damage: int) -> void:
+	var splash: int = int(round(float(primary_damage) * 0.5))
+	if splash <= 0:
+		return
+	for node: Node in get_tree().get_nodes_in_group("units"):
+		if node == primary or node == self or not (node is LaneUnit):
+			continue
+		var other: LaneUnit = node
+		if not other.is_alive or other.side == side:
+			continue
+		if primary.global_position.distance_to(other.global_position) <= 2.0:
+			other.take_damage(splash)
 
 
 func _apply_damage_to(target: Node3D, damage: int) -> void:
@@ -279,23 +471,44 @@ func _spawn_projectile(target: Node3D, damage: int) -> void:
 	var tween := projectile.create_tween()
 	tween.tween_property(projectile, "global_position", end_pos, 0.18)
 	tween.finished.connect(func() -> void:
-		if is_instance_valid(target):
-			_apply_damage_to(target, damage)
+		if is_instance_valid(target) and is_instance_valid(self) and is_alive:
+			_resolve_hit(target, damage)
 		if is_instance_valid(projectile):
 			projectile.queue_free()
 	)
 
 
+func _update_slow_tint() -> void:
+	if _body_mat == null:
+		return
+	if _slow_timer > 0.0:
+		_body_mat.albedo_color = _natural_color.lerp(Color(0.35, 0.85, 1.0, 1.0), 0.45)
+	else:
+		_body_mat.albedo_color = _natural_color
+
+
 func _flash_hit() -> void:
 	if _body_mat == null:
 		return
-	var original: Color = _body_mat.albedo_color
+	var restore: Color = _body_mat.albedo_color
 	_body_mat.albedo_color = Color(1.0, 1.0, 1.0, 1.0)
 	var tween := create_tween()
 	tween.tween_interval(0.06)
 	tween.tween_callback(func() -> void:
 		if is_instance_valid(_body_mat):
-			_body_mat.albedo_color = original
+			_body_mat.albedo_color = restore if _slow_timer <= 0.0 else _natural_color.lerp(Color(0.35, 0.85, 1.0, 1.0), 0.45)
+	)
+
+
+func _flash_heal() -> void:
+	if _body_mat == null:
+		return
+	_body_mat.albedo_color = Color(0.35, 1.0, 0.45, 1.0)
+	var tween := create_tween()
+	tween.tween_interval(0.12)
+	tween.tween_callback(func() -> void:
+		if is_instance_valid(self) and is_instance_valid(_body_mat):
+			_update_slow_tint()
 	)
 
 
@@ -312,9 +525,9 @@ func _punch_scale() -> void:
 
 func _create_hp_bar() -> void:
 	_hp_bar = HpBar3D.new()
-	_hp_bar.bar_width = 0.7
+	_hp_bar.bar_width = 0.7 + float(maxi(tier - 3, 0)) * 0.15
 	_hp_bar.bar_height = 0.1
-	_hp_bar.position = Vector3(0.0, 1.5, 0.0)
+	_hp_bar.position = Vector3(0.0, 1.5 + float(maxi(tier - 3, 0)) * 0.35, 0.0)
 	add_child(_hp_bar)
 	_hp_bar.set_ratio(1.0)
 
@@ -331,7 +544,6 @@ func celebrate() -> void:
 
 func _process_celebration(delta: float) -> void:
 	_celebrate_time += delta
-	# Bounce + spin in place.
 	var bounce: float = absf(sin(_celebrate_time * 8.0)) * 0.55
 	global_position.y = _celebrate_base_y + bounce
 	if _body != null:
