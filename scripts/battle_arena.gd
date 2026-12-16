@@ -451,62 +451,75 @@ func _adaptive_cpu_select(is_left: bool) -> void:
 	if roster.is_empty():
 		return
 
-	# Count opposing living units by armour type.
 	var enemy_group: String = "right_units" if is_left else "left_units"
+	var friendly_group: String = "left_units" if is_left else "right_units"
 	var light_count: int = 0
 	var armoured_count: int = 0
 	for node: Node in get_tree().get_nodes_in_group(enemy_group):
 		if not (node is LaneUnit):
 			continue
-		var unit: LaneUnit = node
-		if not unit.is_alive:
+		var enemy: LaneUnit = node
+		if not enemy.is_alive:
 			continue
-		match unit.armour_type:
+		match enemy.armour_type:
 			"light":
 				light_count += 1
 			"armoured":
 				armoured_count += 1
 
-	var upcoming_mana: int = _p1_mana if is_left else _p2_mana
-	var best_index: int = _p1_selected_index if is_left else _p2_selected_index
-	var best_score: float = -1.0
+	var friendly_alive: int = 0
+	for node: Node in get_tree().get_nodes_in_group(friendly_group):
+		if node is LaneUnit and (node as LaneUnit).is_alive:
+			friendly_alive += 1
 
-	if light_count == 0 and armoured_count == 0:
-		# Empty lane: highest affordable tier.
-		var best_tier: int = -1
-		for i: int in range(roster.size()):
-			var data: Dictionary = roster[i]
-			var cost: int = int(data.get("cost", 0))
-			if cost > upcoming_mana:
-				continue
-			var tier: int = int(data.get("tier", 0))
-			if tier > best_tier:
-				best_tier = tier
-				best_index = i
-		if is_left:
-			_p1_selected_index = best_index
-		else:
-			_p2_selected_index = best_index
-		return
-
+	# Income is already applied in _trigger_wave; budget = current mana for this spawn.
+	var current_mana: int = _p1_mana if is_left else _p2_mana
+	var budget: int = current_mana
 	var focus_armour: String = "light" if light_count >= armoured_count else "armoured"
+	var early_game: bool = _wave_number <= 2
+
+	var scored: Array[Dictionary] = []
 	for i: int in range(roster.size()):
 		var data: Dictionary = roster[i]
 		var cost: int = int(data.get("cost", 0))
-		if cost <= 0 or cost > upcoming_mana:
+		if cost <= 0 or cost > budget:
 			continue
 		var damage: float = float(data.get("damage_vs_light", 0))
 		if focus_armour == "armoured":
 			damage = float(data.get("damage_vs_armoured", 0))
-		var score: float = damage / float(cost)
-		if score > best_score:
-			best_score = score
-			best_index = i
+		var attack_speed: float = maxf(float(data.get("attack_speed", 1.0)), 0.01)
+		var score: float = (damage * attack_speed) / float(cost)
+
+		var special: String = String(data.get("special_ability", ""))
+		var unit_range: float = float(data.get("range", 0.0))
+		if special == "mantra_heal_armour_buff" and friendly_alive >= 2:
+			score *= 1.35
+		if armoured_count >= 3 and (special == "dharma_root_slow" or (unit_range >= 4.0 and focus_armour == "armoured")):
+			score *= 1.25
+		if early_game:
+			var tier: int = int(data.get("tier", 0))
+			if tier <= 2:
+				score *= 1.45
+			elif tier >= 4:
+				score *= 0.55
+
+		scored.append({"index": i, "score": score})
+
+	if scored.is_empty():
+		return
+
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a.get("score", 0.0)) > float(b.get("score", 0.0))
+	)
+
+	var chosen_index: int = int(scored[0].get("index", 0))
+	if scored.size() >= 2 and randf() >= 0.70:
+		chosen_index = int(scored[1].get("index", chosen_index))
 
 	if is_left:
-		_p1_selected_index = best_index
+		_p1_selected_index = chosen_index
 	else:
-		_p2_selected_index = best_index
+		_p2_selected_index = chosen_index
 
 
 func _on_base_destroyed(side_name: String) -> void:
