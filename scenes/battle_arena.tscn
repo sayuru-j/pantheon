@@ -249,14 +249,15 @@ gizmo_extents = 0.75
 [node name="HelpLabel" type="Label" parent="UI"]
 offset_left = 12.0
 offset_top = 10.0
-offset_right = 900.0
-offset_bottom = 40.0
+offset_right = 1100.0
+offset_bottom = 56.0
 theme_override_colors/font_color = Color(0.95, 0.93, 0.88, 1)
 theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.65)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 14
-text = "TEST: 1/2/3 Kataragama (L)  |  8/9/0 Vibhishana (R)  |  Space auto-battle  |  R restart"
+text = "TEST: 1/2/3 Kataragama (L)  |  8/9/0 Vibhishana (R)  |  Space auto-battle  |  R restart
+SPEED 1x (F1=1  F2=10  F3=50  F4=100  F5=200  F6=1000)"
 
 [node name="VictoryLayer" type="Control" parent="UI"]
 visible = false

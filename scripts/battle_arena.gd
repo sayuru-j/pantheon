@@ -43,6 +43,7 @@ var _pan_offset_x: float = 0.0
 var _battle_over: bool = false
 var _auto_battle: bool = false
 var _auto_battle_timer: float = 0.0
+var _time_scale: float = 1.0
 var _kataragama_units: Array[Dictionary] = []
 var _vibhishana_units: Array[Dictionary] = []
 
@@ -55,7 +56,11 @@ func _ready() -> void:
 	_cache_unit_lists()
 	_wire_bases()
 	_victory_layer.visible = false
-	_help_label.text = "TEST: 1/2/3 Kataragama (L)  |  8/9/0 Vibhishana (R)  |  Space auto-battle  |  R restart"
+	_set_time_scale(1.0)
+
+
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 
 func _process(delta: float) -> void:
@@ -79,6 +84,28 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	var key_event: InputEventKey = event
+
+	# Debug speed always available (including after victory).
+	match key_event.physical_keycode:
+		KEY_F1:
+			_set_time_scale(1.0)
+			return
+		KEY_F2:
+			_set_time_scale(10.0)
+			return
+		KEY_F3:
+			_set_time_scale(50.0)
+			return
+		KEY_F4:
+			_set_time_scale(100.0)
+			return
+		KEY_F5:
+			_set_time_scale(200.0)
+			return
+		KEY_F6:
+			_set_time_scale(1000.0)
+			return
+
 	if _battle_over:
 		if key_event.physical_keycode == KEY_R:
 			get_tree().reload_current_scene()
@@ -100,11 +127,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			_auto_battle = not _auto_battle
 			_auto_battle_timer = 0.0
-			_help_label.text = (
-				"AUTO-BATTLE ON  |  Space to stop  |  R restart"
-				if _auto_battle
-				else "TEST: 1/2/3 Kataragama (L)  |  8/9/0 Vibhishana (R)  |  Space auto-battle  |  R restart"
-			)
+			_refresh_help_label()
 
 
 func get_spawn_position(side: String) -> Vector3:
@@ -186,6 +209,33 @@ func _on_base_destroyed(side_name: String) -> void:
 		_victory_label.text = "Kataragama Wins!"
 	_restart_label.text = "Press R to restart"
 	_victory_layer.visible = true
+	_refresh_help_label()
+
+
+func _set_time_scale(scale: float) -> void:
+	_time_scale = scale
+	Engine.time_scale = scale
+	_refresh_help_label()
+
+
+func _refresh_help_label() -> void:
+	var speed_text: String = "SPEED %sx (F1=1  F2=10  F3=50  F4=100  F5=200  F6=1000)" % _format_speed(_time_scale)
+	if _battle_over:
+		_help_label.text = "%s  |  R restart" % speed_text
+		return
+	if _auto_battle:
+		_help_label.text = "AUTO-BATTLE ON  |  Space to stop  |  %s" % speed_text
+		return
+	_help_label.text = (
+		"TEST: 1/2/3 Kataragama (L)  |  8/9/0 Vibhishana (R)  |  Space auto-battle  |  R restart\n%s"
+		% speed_text
+	)
+
+
+func _format_speed(scale: float) -> String:
+	if is_equal_approx(scale, roundf(scale)):
+		return str(int(roundf(scale)))
+	return "%.1f" % scale
 
 
 func _setup_camera() -> void:
