@@ -1,7 +1,9 @@
 extends Node
-## Scans mythology packs under res://data/packs/*/units.json and caches unit defs.
+## Scans mythology packs under res://data/packs/* for units.json and bases.json.
 
 var units_by_id: Dictionary = {}
+var bases_by_id: Dictionary = {}
+var bases_by_god: Dictionary = {}
 
 
 func _ready() -> void:
@@ -10,6 +12,8 @@ func _ready() -> void:
 
 func reload_packs() -> void:
 	units_by_id.clear()
+	bases_by_id.clear()
+	bases_by_god.clear()
 	var packs_root: DirAccess = DirAccess.open("res://data/packs")
 	if packs_root == null:
 		push_warning("DataLoader: missing res://data/packs")
@@ -19,7 +23,9 @@ func reload_packs() -> void:
 	var pack_name: String = packs_root.get_next()
 	while pack_name != "":
 		if packs_root.current_is_dir() and not pack_name.begins_with("."):
-			_load_pack_units("res://data/packs/%s/units.json" % pack_name)
+			var pack_path: String = "res://data/packs/%s" % pack_name
+			_load_pack_units("%s/units.json" % pack_path)
+			_load_pack_bases("%s/bases.json" % pack_path)
 		pack_name = packs_root.get_next()
 	packs_root.list_dir_end()
 
@@ -42,24 +48,53 @@ func get_units_by_god(god_id: String) -> Array[Dictionary]:
 	return result
 
 
+func get_base(base_id: String) -> Dictionary:
+	if bases_by_id.has(base_id):
+		return (bases_by_id[base_id] as Dictionary).duplicate(true)
+	return {}
+
+
+func get_base_by_god(god_id: String) -> Dictionary:
+	if bases_by_god.has(god_id):
+		return (bases_by_god[god_id] as Dictionary).duplicate(true)
+	return {}
+
+
 func _load_pack_units(path: String) -> void:
+	for entry: Dictionary in _read_json_array(path):
+		var unit_id: String = String(entry.get("unit_id", ""))
+		if unit_id.is_empty():
+			continue
+		units_by_id[unit_id] = entry
+
+
+func _load_pack_bases(path: String) -> void:
+	for entry: Dictionary in _read_json_array(path):
+		var base_id: String = String(entry.get("base_id", ""))
+		var god_id: String = String(entry.get("god_id", ""))
+		if base_id.is_empty():
+			continue
+		bases_by_id[base_id] = entry
+		if not god_id.is_empty():
+			bases_by_god[god_id] = entry
+
+
+func _read_json_array(path: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
 	if not FileAccess.file_exists(path):
-		return
+		return result
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		push_warning("DataLoader: could not open %s" % path)
-		return
+		return result
 
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	if typeof(parsed) != TYPE_ARRAY:
 		push_warning("DataLoader: expected array in %s" % path)
-		return
+		return result
 
 	for entry: Variant in parsed:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var unit_data: Dictionary = entry
-		var unit_id: String = String(unit_data.get("unit_id", ""))
-		if unit_id.is_empty():
-			continue
-		units_by_id[unit_id] = unit_data
+		result.append(entry as Dictionary)
+	return result

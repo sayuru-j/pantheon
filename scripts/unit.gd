@@ -269,8 +269,9 @@ func _create_hp_bar() -> void:
 		return
 	_hp_bar = HpBar2D.new()
 	layer.add_child(_hp_bar)
-	var width: float = 48.0 + float(tier) * 8.0
-	_hp_bar.bind(self, _hp_world_offset, Vector2(width, 8.0), false)
+	# Narrow bars so dense waves stay readable.
+	var width: float = 24.0 + float(tier) * 4.0
+	_hp_bar.bind(self, _hp_world_offset, Vector2(width, 5.0), false)
 	_hp_bar.set_ratio(1.0)
 
 

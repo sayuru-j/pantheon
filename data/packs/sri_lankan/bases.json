@@ -1,0 +1,28 @@
+[
+  {
+    "base_id": "base_kataragama_devalaya",
+    "display_name": "Kataragama Devalaya",
+    "god_id": "sri_lankan_kataragama",
+    "mythology_pack_id": "sri_lankan",
+    "max_hp": 2800,
+    "turret_range": 7.5,
+    "turret_damage": 48,
+    "turret_attack_speed": 1.1,
+    "turret_target_preference": "nearest",
+    "visual_theme": "crimson_gold_shrine",
+    "death_effect": "vel_shatter_ember_burst"
+  },
+  {
+    "base_id": "base_vibhishana_lotus_fortress",
+    "display_name": "Vibhishana Lotus Fortress",
+    "god_id": "sri_lankan_vibhishana",
+    "mythology_pack_id": "sri_lankan",
+    "max_hp": 3400,
+    "turret_range": 8.5,
+    "turret_damage": 36,
+    "turret_attack_speed": 0.9,
+    "turret_target_preference": "highest_threat",
+    "visual_theme": "white_gold_fortress",
+    "death_effect": "lotus_petals_golden_collapse"
+  }
+]

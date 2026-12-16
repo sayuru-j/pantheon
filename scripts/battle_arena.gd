@@ -1,9 +1,10 @@
 extends Node3D
-## Battle lane arena: camera, spawn helpers, test hotkeys, and victory flow.
+## Battle lane arena: camera, wave economy, 2P picker, adaptive CPU, and victory.
 
 const UNIT_SCENE: PackedScene = preload("res://scenes/unit.tscn")
 const GOD_KATARAGAMA: String = "sri_lankan_kataragama"
 const GOD_VIBHISHANA: String = "sri_lankan_vibhishana"
+const SPAWN_STAGGER: float = 0.12
 
 @export var lane_min_x: float = -16.0
 @export var lane_max_x: float = 16.0
@@ -18,16 +19,19 @@ const GOD_VIBHISHANA: String = "sri_lankan_vibhishana"
 @export var camera_dof_strength: float = 0.0
 
 @export_group("Camera — zoom / pan")
-@export var camera_zoom_min: float = 0.65 ## Scroll-out limit (wider view).
-@export var camera_zoom_max: float = 2.75 ## Scroll-in limit (closer view).
+@export var camera_zoom_min: float = 0.65
+@export var camera_zoom_max: float = 2.75
 @export var camera_zoom_step: float = 0.12
-@export var enable_camera_pan: bool = false ## Force pan even when not zoomed in.
+@export var enable_camera_pan: bool = false
 @export var camera_pan_speed: float = 14.0
 @export var camera_edge_margin: float = 24.0
-@export var camera_pan_limit: float = 14.0 ## Max left/right pan at full zoom-in.
+@export var camera_pan_limit: float = 14.0
 
-@export_group("Test spawn")
-@export var auto_battle_interval: float = 3.0
+@export_group("Match — waves")
+@export var wave_interval: float = 29.0
+@export var starting_mana: int = 120
+@export var base_income: int = 100
+@export var income_growth: int = 25
 
 @onready var _camera: Camera3D = $Camera3D
 @onready var _left_spawn: Marker3D = $LeftSpawn
@@ -39,17 +43,27 @@ const GOD_VIBHISHANA: String = "sri_lankan_vibhishana"
 @onready var _victory_label: Label = $UI/VictoryLayer/VictoryLabel
 @onready var _restart_label: Label = $UI/VictoryLayer/RestartLabel
 @onready var _help_label: Label = $UI/HelpLabel
+@onready var _wave_label: Label = $UI/MatchHud/WaveLabel
+@onready var _p1_panel: Label = $UI/MatchHud/P1Panel
+@onready var _p2_panel: Label = $UI/MatchHud/P2Panel
 
 var _camera_home: Vector3 = Vector3.ZERO
 var _look_at_home: Vector3 = Vector3.ZERO
 var _pan_offset_x: float = 0.0
 var _zoom: float = 1.0
 var _battle_over: bool = false
-var _auto_battle: bool = false
-var _auto_battle_timer: float = 0.0
 var _time_scale: float = 1.0
 var _kataragama_units: Array[Dictionary] = []
 var _vibhishana_units: Array[Dictionary] = []
+
+var _wave_number: int = 1
+var _wave_timer: float = 29.0
+var _p1_mana: int = 120
+var _p2_mana: int = 120
+var _p1_selected_index: int = 0
+var _p2_selected_index: int = 0
+var _p2_is_cpu: bool = true
+var _wave_resolving: bool = false
 
 
 func _ready() -> void:
@@ -57,12 +71,18 @@ func _ready() -> void:
 	_look_at_home = camera_look_at
 	_zoom = 1.0
 	_pan_offset_x = 0.0
+	_wave_timer = wave_interval
+	_p1_mana = starting_mana
+	_p2_mana = starting_mana
+	_disable_hud_focus()
 	_apply_camera_attributes()
 	_setup_camera()
 	_cache_unit_lists()
 	_wire_bases()
 	_victory_layer.visible = false
 	_set_time_scale(1.0)
+	_refresh_match_hud()
+	_refresh_help_label()
 
 
 func _exit_tree() -> void:
@@ -77,72 +97,112 @@ func _process(delta: float) -> void:
 	if _battle_over:
 		return
 
-	if _auto_battle:
-		_auto_battle_timer -= delta
-		if _auto_battle_timer <= 0.0:
-			_auto_battle_timer = auto_battle_interval
-			_spawn_random_for_side("left")
-			_spawn_random_for_side("right")
+	if not _wave_resolving:
+		_wave_timer = maxf(_wave_timer - delta, 0.0)
+		if _wave_timer <= 0.0:
+			_trigger_wave()
+	_refresh_match_hud()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	# Use _input (not _unhandled_input) so arrow keys are not eaten by UI focus.
 	if event is InputEventMouseButton and event.pressed:
 		var mouse_button: InputEventMouseButton = event
 		if mouse_button.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_adjust_zoom(camera_zoom_step)
+			get_viewport().set_input_as_handled()
 			return
 		if mouse_button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_adjust_zoom(-camera_zoom_step)
+			get_viewport().set_input_as_handled()
 			return
 
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 
 	var key_event: InputEventKey = event
+	var code: Key = key_event.keycode
+	if code == KEY_NONE:
+		code = key_event.physical_keycode
 
-	# Debug speed always available (including after victory).
-	match key_event.physical_keycode:
+	match code:
 		KEY_F1:
 			_set_time_scale(1.0)
-			return
+			get_viewport().set_input_as_handled()
 		KEY_F2:
 			_set_time_scale(10.0)
-			return
+			get_viewport().set_input_as_handled()
 		KEY_F3:
 			_set_time_scale(50.0)
-			return
+			get_viewport().set_input_as_handled()
 		KEY_F4:
 			_set_time_scale(100.0)
-			return
+			get_viewport().set_input_as_handled()
 		KEY_F5:
 			_set_time_scale(200.0)
-			return
+			get_viewport().set_input_as_handled()
 		KEY_F6:
 			_set_time_scale(1000.0)
-			return
+			get_viewport().set_input_as_handled()
+		KEY_R:
+			if _battle_over:
+				get_tree().reload_current_scene()
+				get_viewport().set_input_as_handled()
+		KEY_W:
+			if not _battle_over:
+				_cycle_selection(true, -1)
+				get_viewport().set_input_as_handled()
+		KEY_S:
+			if not _battle_over:
+				_cycle_selection(true, 1)
+				get_viewport().set_input_as_handled()
+		KEY_UP:
+			if not _battle_over:
+				# Arrow select always works; switches P2 to human if CPU was on.
+				if _p2_is_cpu:
+					_p2_is_cpu = false
+					_refresh_help_label()
+				_cycle_selection(false, -1)
+				_refresh_match_hud()
+				get_viewport().set_input_as_handled()
+		KEY_DOWN:
+			if not _battle_over:
+				if _p2_is_cpu:
+					_p2_is_cpu = false
+					_refresh_help_label()
+				_cycle_selection(false, 1)
+				_refresh_match_hud()
+				get_viewport().set_input_as_handled()
+		KEY_TAB:
+			if not _battle_over:
+				_p2_is_cpu = not _p2_is_cpu
+				_refresh_match_hud()
+				_refresh_help_label()
+				get_viewport().set_input_as_handled()
+		KEY_N:
+			if not _battle_over and not _wave_resolving:
+				_trigger_wave()
+				get_viewport().set_input_as_handled()
 
-	if _battle_over:
-		if key_event.physical_keycode == KEY_R:
-			get_tree().reload_current_scene()
-		return
 
-	match key_event.physical_keycode:
-		KEY_1:
-			_spawn_god_unit_by_index(GOD_KATARAGAMA, "left", 0)
-		KEY_2:
-			_spawn_god_unit_by_index(GOD_KATARAGAMA, "left", 1)
-		KEY_3:
-			_spawn_god_unit_by_index(GOD_KATARAGAMA, "left", 2)
-		KEY_8:
-			_spawn_god_unit_by_index(GOD_VIBHISHANA, "right", 0)
-		KEY_9:
-			_spawn_god_unit_by_index(GOD_VIBHISHANA, "right", 1)
-		KEY_0:
-			_spawn_god_unit_by_index(GOD_VIBHISHANA, "right", 2)
-		KEY_SPACE:
-			_auto_battle = not _auto_battle
-			_auto_battle_timer = 0.0
-			_refresh_help_label()
+func _disable_hud_focus() -> void:
+	for node: Node in [
+		_help_label,
+		_wave_label,
+		_p1_panel,
+		_p2_panel,
+		_victory_layer,
+		_victory_label,
+		_restart_label,
+	]:
+		if node is Control:
+			(node as Control).focus_mode = Control.FOCUS_NONE
+	var match_hud: Node = get_node_or_null("UI/MatchHud")
+	if match_hud is Control:
+		(match_hud as Control).focus_mode = Control.FOCUS_NONE
+	var hp_bars: Node = get_node_or_null("UI/HpBars")
+	if hp_bars is Control:
+		(hp_bars as Control).focus_mode = Control.FOCUS_NONE
 
 
 func get_spawn_position(side: String) -> Vector3:
@@ -188,40 +248,176 @@ func spawn_unit(unit_id: String, side: String) -> LaneUnit:
 func _cache_unit_lists() -> void:
 	_kataragama_units = DataLoader.get_units_by_god(GOD_KATARAGAMA)
 	_vibhishana_units = DataLoader.get_units_by_god(GOD_VIBHISHANA)
+	_p1_selected_index = 0
+	_p2_selected_index = 0
 
 
 func _wire_bases() -> void:
 	_left_base.side = "left"
 	_right_base.side = "right"
+	var left_data: Dictionary = DataLoader.get_base_by_god(GOD_KATARAGAMA)
+	var right_data: Dictionary = DataLoader.get_base_by_god(GOD_VIBHISHANA)
+	if not left_data.is_empty():
+		_left_base.setup_from_data(left_data, self)
+	if not right_data.is_empty():
+		_right_base.setup_from_data(right_data, self)
 	_left_base.destroyed.connect(_on_base_destroyed)
 	_right_base.destroyed.connect(_on_base_destroyed)
 
 
-func _spawn_god_unit_by_index(god_id: String, side: String, index: int) -> void:
-	var list: Array[Dictionary] = _kataragama_units if god_id == GOD_KATARAGAMA else _vibhishana_units
-	if index < 0 or index >= list.size():
+func _cycle_selection(is_p1: bool, direction: int) -> void:
+	var roster: Array[Dictionary] = _kataragama_units if is_p1 else _vibhishana_units
+	if roster.is_empty():
 		return
-	var unit_id: String = String(list[index].get("unit_id", ""))
-	spawn_unit(unit_id, side)
+	if is_p1:
+		_p1_selected_index = posmod(_p1_selected_index + direction, roster.size())
+	else:
+		_p2_selected_index = posmod(_p2_selected_index + direction, roster.size())
+	_refresh_match_hud()
 
 
-func _spawn_random_for_side(side: String) -> void:
-	var list: Array[Dictionary] = _kataragama_units if side == "left" else _vibhishana_units
-	if list.is_empty():
+func _trigger_wave() -> void:
+	if _battle_over or _wave_resolving:
 		return
-	var pick: Dictionary = list[randi() % list.size()]
-	spawn_unit(String(pick.get("unit_id", "")), side)
+	_wave_resolving = true
+	_wave_timer = 0.0
+
+	var income: int = _income_for_wave(_wave_number)
+	_p1_mana += income
+	_p2_mana += income
+
+	if _p2_is_cpu:
+		_adaptive_cpu_select()
+
+	var p1_unit: Dictionary = _selected_unit_data(true)
+	var p2_unit: Dictionary = _selected_unit_data(false)
+	var p1_count: int = _affordable_count(_p1_mana, p1_unit)
+	var p2_count: int = _affordable_count(_p2_mana, p2_unit)
+
+	await _spawn_wave_batch("left", p1_unit, p1_count)
+	if _battle_over:
+		_wave_resolving = false
+		return
+	await _spawn_wave_batch("right", p2_unit, p2_count)
+
+	_wave_number += 1
+	_wave_timer = wave_interval
+	_wave_resolving = false
+	_refresh_match_hud()
+	_refresh_help_label()
+
+
+func _spawn_wave_batch(side: String, unit_data: Dictionary, count: int) -> void:
+	if unit_data.is_empty() or count <= 0:
+		return
+	var unit_id: String = String(unit_data.get("unit_id", ""))
+	var cost: int = int(unit_data.get("cost", 0))
+	for i: int in range(count):
+		if _battle_over:
+			return
+		if side == "left":
+			if _p1_mana < cost:
+				break
+			_p1_mana -= cost
+		else:
+			if _p2_mana < cost:
+				break
+			_p2_mana -= cost
+		spawn_unit(unit_id, side)
+		_refresh_match_hud()
+		if i < count - 1:
+			await get_tree().create_timer(SPAWN_STAGGER).timeout
+
+
+func _income_for_wave(wave_number: int) -> int:
+	return base_income + (maxi(wave_number, 1) - 1) * income_growth
+
+
+func _selected_unit_data(is_p1: bool) -> Dictionary:
+	var roster: Array[Dictionary] = _kataragama_units if is_p1 else _vibhishana_units
+	var index: int = _p1_selected_index if is_p1 else _p2_selected_index
+	if roster.is_empty() or index < 0 or index >= roster.size():
+		return {}
+	return roster[index]
+
+
+func _affordable_count(mana: int, unit_data: Dictionary) -> int:
+	if unit_data.is_empty():
+		return 0
+	var cost: int = int(unit_data.get("cost", 0))
+	if cost <= 0:
+		return 0
+	return int(mana / cost)
+
+
+func _preview_spawn_count(is_p1: bool) -> int:
+	var mana: int = _p1_mana if is_p1 else _p2_mana
+	var upcoming: int = mana + _income_for_wave(_wave_number)
+	return _affordable_count(upcoming, _selected_unit_data(is_p1))
+
+
+func _adaptive_cpu_select() -> void:
+	if _vibhishana_units.is_empty():
+		return
+
+	var light_count: int = 0
+	var armoured_count: int = 0
+	for node: Node in get_tree().get_nodes_in_group("left_units"):
+		if not (node is LaneUnit):
+			continue
+		var unit: LaneUnit = node
+		if not unit.is_alive:
+			continue
+		match unit.armour_type:
+			"light":
+				light_count += 1
+			"armoured":
+				armoured_count += 1
+
+	var upcoming_mana: int = _p2_mana
+	var best_index: int = _p2_selected_index
+	var best_score: float = -1.0
+
+	if light_count == 0 and armoured_count == 0:
+		# Empty lane: highest affordable tier.
+		var best_tier: int = -1
+		for i: int in range(_vibhishana_units.size()):
+			var data: Dictionary = _vibhishana_units[i]
+			var cost: int = int(data.get("cost", 0))
+			if cost > upcoming_mana:
+				continue
+			var tier: int = int(data.get("tier", 0))
+			if tier > best_tier:
+				best_tier = tier
+				best_index = i
+		_p2_selected_index = best_index
+		return
+
+	var focus_armour: String = "light" if light_count >= armoured_count else "armoured"
+	for i: int in range(_vibhishana_units.size()):
+		var data: Dictionary = _vibhishana_units[i]
+		var cost: int = int(data.get("cost", 0))
+		if cost <= 0 or cost > upcoming_mana:
+			continue
+		var damage: float = float(data.get("damage_vs_light", 0))
+		if focus_armour == "armoured":
+			damage = float(data.get("damage_vs_armoured", 0))
+		var score: float = damage / float(cost)
+		if score > best_score:
+			best_score = score
+			best_index = i
+
+	_p2_selected_index = best_index
 
 
 func _on_base_destroyed(side_name: String) -> void:
 	if _battle_over:
 		return
-	# Victory only after a base's HP has actually reached 0.
 	var fallen: ArenaBase = _left_base if side_name == "left" else _right_base
 	if fallen == null or fallen.current_hp > 0 or fallen.is_alive:
 		return
 	_battle_over = true
-	_auto_battle = false
+	_wave_resolving = false
 	if side_name == "left":
 		_victory_label.text = "Vibhishana Wins!"
 	else:
@@ -231,6 +427,42 @@ func _on_base_destroyed(side_name: String) -> void:
 	_refresh_help_label()
 
 
+func _refresh_match_hud() -> void:
+	if _wave_label:
+		var mode: String = "P2: Adaptive CPU [Tab]" if _p2_is_cpu else "P2: Human [Tab]"
+		_wave_label.text = "Wave %d — %.1fs   |   %s" % [_wave_number, _wave_timer, mode]
+	if _p1_panel:
+		_p1_panel.text = _build_side_panel_text(true)
+	if _p2_panel:
+		_p2_panel.text = _build_side_panel_text(false)
+
+
+func _build_side_panel_text(is_p1: bool) -> String:
+	var title: String = "P1 Kataragama (W/S)" if is_p1 else "P2 Vibhishana (Up/Down)"
+	var mana: int = _p1_mana if is_p1 else _p2_mana
+	var roster: Array[Dictionary] = _kataragama_units if is_p1 else _vibhishana_units
+	var selected: int = _p1_selected_index if is_p1 else _p2_selected_index
+	var income: int = _income_for_wave(_wave_number)
+	var preview: int = _preview_spawn_count(is_p1)
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append(title)
+	lines.append("Mana: %d   |   Next income: +%d   |   Next wave: ×%d" % [mana, income, preview])
+	for i: int in range(roster.size()):
+		var data: Dictionary = roster[i]
+		var marker: String = ">" if i == selected else " "
+		lines.append(
+			"%s %s  [%d]  %s  t%d"
+			% [
+				marker,
+				String(data.get("display_name", data.get("unit_id", "?"))),
+				int(data.get("cost", 0)),
+				String(data.get("armour_type", "?")),
+				int(data.get("tier", 0)),
+			]
+		)
+	return "\n".join(lines)
+
+
 func _set_time_scale(scale: float) -> void:
 	_time_scale = scale
 	Engine.time_scale = scale
@@ -238,18 +470,13 @@ func _set_time_scale(scale: float) -> void:
 
 
 func _refresh_help_label() -> void:
-	var speed_text: String = "SPEED %sx (F1=1  F2=10  F3=50  F4=100  F5=200  F6=1000)" % _format_speed(_time_scale)
-	var cam_text: String = "Scroll zoom  |  A/D or edge pan when zoomed in (zoom %.2fx)" % _zoom
+	var speed_text: String = "SPEED %sx (F1–F6)  |  N next wave  |  Tab P2 mode" % _format_speed(_time_scale)
+	var cam_text: String = "Scroll zoom  |  A/D pan when zoomed (%.2fx)" % _zoom
+	var pick_text: String = "P1 W/S select  |  P2 Up/Down select%s" % (" (CPU)" if _p2_is_cpu else "")
 	if _battle_over:
 		_help_label.text = "%s  |  R restart\n%s" % [speed_text, cam_text]
 		return
-	if _auto_battle:
-		_help_label.text = "AUTO-BATTLE ON  |  Space to stop  |  %s\n%s" % [speed_text, cam_text]
-		return
-	_help_label.text = (
-		"TEST: 1/2/3 Kataragama (L)  |  8/9/0 Vibhishana (R)  |  Space auto-battle  |  R restart\n%s\n%s"
-		% [speed_text, cam_text]
-	)
+	_help_label.text = "%s\n%s\n%s" % [pick_text, speed_text, cam_text]
 
 
 func _format_speed(scale: float) -> String:
@@ -318,9 +545,10 @@ func _clamp_pan_to_limit() -> void:
 
 func _update_camera_pan(delta: float) -> void:
 	var pan_input: float = 0.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	# A/D only — arrow keys reserved for P2 unit selection.
+	if Input.is_physical_key_pressed(KEY_A):
 		pan_input -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	if Input.is_physical_key_pressed(KEY_D):
 		pan_input += 1.0
 
 	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
@@ -335,7 +563,6 @@ func _update_camera_pan(delta: float) -> void:
 		_clamp_pan_to_limit()
 		return
 
-	# Keep pan speed feel stable even when Engine.time_scale is cranked.
 	var real_delta: float = delta / maxf(Engine.time_scale, 0.001)
 	_pan_offset_x += pan_input * camera_pan_speed * real_delta
 	_clamp_pan_to_limit()
