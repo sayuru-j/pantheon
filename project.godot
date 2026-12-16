@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Pantheon: The Lane Battle"
-config/description="A Miragine War–style 2.5D lane battler."
+config/description="A 2.5D lane battler."
 run/main_scene="res://scenes/battle_arena.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
