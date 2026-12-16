@@ -1,0 +1,236 @@
+[gd_scene load_steps=17 format=3 uid="uid://b8pantheonlane01"]
+
+[ext_resource type="Script" path="res://scripts/battle_arena.gd" id="1_arena"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Lane"]
+albedo_color = Color(0.55, 0.5, 0.42, 1)
+roughness = 0.85
+metallic = 0.05
+
+[sub_resource type="BoxMesh" id="Mesh_Lane"]
+size = Vector3(40, 0.25, 6)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Border"]
+albedo_color = Color(0.32, 0.28, 0.24, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="Mesh_Border"]
+size = Vector3(40, 0.9, 0.45)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Ground"]
+albedo_color = Color(0.22, 0.28, 0.2, 1)
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="Mesh_Ground"]
+size = Vector3(44, 0.15, 14)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Crimson"]
+albedo_color = Color(0.55, 0.1, 0.1, 1)
+roughness = 0.7
+metallic = 0.1
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gold"]
+albedo_color = Color(0.78, 0.62, 0.2, 1)
+roughness = 0.35
+metallic = 0.65
+
+[sub_resource type="StandardMaterial3D" id="Mat_White"]
+albedo_color = Color(0.92, 0.9, 0.86, 1)
+roughness = 0.55
+metallic = 0.05
+
+[sub_resource type="BoxMesh" id="Mesh_BasePlinth"]
+size = Vector3(3.2, 0.4, 3.2)
+
+[sub_resource type="BoxMesh" id="Mesh_BaseMid"]
+size = Vector3(2.4, 0.7, 2.4)
+
+[sub_resource type="BoxMesh" id="Mesh_BaseTop"]
+size = Vector3(1.6, 0.9, 1.6)
+
+[sub_resource type="BoxMesh" id="Mesh_ShrineRoof"]
+size = Vector3(2.0, 0.35, 2.0)
+
+[sub_resource type="BoxMesh" id="Mesh_Pillar"]
+size = Vector3(0.28, 1.4, 0.28)
+
+[sub_resource type="BoxMesh" id="Mesh_Tower"]
+size = Vector3(0.7, 1.8, 0.7)
+
+[sub_resource type="Environment" id="Env_Arena"]
+background_mode = 1
+background_color = Color(0.55, 0.68, 0.78, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.85, 0.8, 0.72, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 0.6
+glow_enabled = false
+
+[node name="BattleArena" type="Node3D"]
+script = ExtResource("1_arena")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_Arena")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.813798, -0.469846, 0.34202, 0, 0.587785, 0.809017, -0.581238, -0.658354, 0.478336, 8, 24, 12)
+light_color = Color(1, 0.93, 0.8, 1)
+light_energy = 1.2
+shadow_enabled = true
+directional_shadow_mode = 1
+directional_shadow_max_distance = 80.0
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.906308, 0.422618, 0, -0.422618, 0.906308, 0, 9.5, 30)
+projection = 0
+fov = 40.0
+current = true
+near = 0.1
+far = 120.0
+
+[node name="Lane" type="Node3D" parent="."]
+
+[node name="GroundPlane" type="MeshInstance3D" parent="Lane"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+mesh = SubResource("Mesh_Ground")
+surface_material_override/0 = SubResource("Mat_Ground")
+
+[node name="LanePath" type="MeshInstance3D" parent="Lane"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0)
+mesh = SubResource("Mesh_Lane")
+surface_material_override/0 = SubResource("Mat_Lane")
+
+[node name="BorderNorth" type="MeshInstance3D" parent="Lane"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 3.5)
+mesh = SubResource("Mesh_Border")
+surface_material_override/0 = SubResource("Mat_Border")
+
+[node name="BorderSouth" type="MeshInstance3D" parent="Lane"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, -3.5)
+mesh = SubResource("Mesh_Border")
+surface_material_override/0 = SubResource("Mat_Border")
+
+[node name="LeftBase" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.5, 0.25, 0)
+
+[node name="Plinth" type="MeshInstance3D" parent="LeftBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+mesh = SubResource("Mesh_BasePlinth")
+surface_material_override/0 = SubResource("Mat_Crimson")
+
+[node name="GoldBand" type="MeshInstance3D" parent="LeftBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+mesh = SubResource("Mesh_BaseMid")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="UpperTier" type="MeshInstance3D" parent="LeftBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+mesh = SubResource("Mesh_BaseTop")
+surface_material_override/0 = SubResource("Mat_Crimson")
+
+[node name="Roof" type="MeshInstance3D" parent="LeftBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+mesh = SubResource("Mesh_ShrineRoof")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="PillarFL" type="MeshInstance3D" parent="LeftBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1, 0.95, -1.1)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="PillarFR" type="MeshInstance3D" parent="LeftBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, 0.95, -1.1)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="PillarBL" type="MeshInstance3D" parent="LeftBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.1, 0.95, 1.1)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="PillarBR" type="MeshInstance3D" parent="LeftBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, 0.95, 1.1)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="TurretMount" type="Marker3D" parent="LeftBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 0)
+gizmo_extents = 0.6
+
+[node name="RightBase" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.5, 0.25, 0)
+
+[node name="Plinth" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+mesh = SubResource("Mesh_BasePlinth")
+surface_material_override/0 = SubResource("Mat_White")
+
+[node name="MidTier" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+mesh = SubResource("Mesh_BaseMid")
+surface_material_override/0 = SubResource("Mat_White")
+
+[node name="GoldTrim" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+mesh = SubResource("Mesh_BaseTop")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="Keep" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, 0)
+mesh = SubResource("Mesh_ShrineRoof")
+surface_material_override/0 = SubResource("Mat_White")
+
+[node name="TowerFL" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 1.15, -1.2)
+mesh = SubResource("Mesh_Tower")
+surface_material_override/0 = SubResource("Mat_White")
+
+[node name="TowerFR" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 1.15, -1.2)
+mesh = SubResource("Mesh_Tower")
+surface_material_override/0 = SubResource("Mat_White")
+
+[node name="TowerBL" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 1.15, 1.2)
+mesh = SubResource("Mesh_Tower")
+surface_material_override/0 = SubResource("Mat_White")
+
+[node name="TowerBR" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 1.15, 1.2)
+mesh = SubResource("Mesh_Tower")
+surface_material_override/0 = SubResource("Mat_White")
+
+[node name="TowerCapFL" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 2.2, -1.2)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="TowerCapFR" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 2.2, -1.2)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="TowerCapBL" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 2.2, 1.2)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="TowerCapBR" type="MeshInstance3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 2.2, 1.2)
+mesh = SubResource("Mesh_Pillar")
+surface_material_override/0 = SubResource("Mat_Gold")
+
+[node name="TurretMount" type="Marker3D" parent="RightBase"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
+gizmo_extents = 0.6
+
+[node name="LeftSpawn" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0.35, 0)
+gizmo_extents = 0.75
+
+[node name="RightSpawn" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0.35, 0)
+gizmo_extents = 0.75
