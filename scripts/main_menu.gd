@@ -254,8 +254,8 @@ func _make_god_card(is_left: bool) -> Dictionary:
 	nav.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(nav)
 
-	var prev_btn := _make_small_button("◀ Prev")
-	var next_btn := _make_small_button("Next ▶")
+	var prev_btn := _make_small_button("Prev")
+	var next_btn := _make_small_button("Next")
 	prev_btn.pressed.connect(func() -> void: _cycle_god(is_left, -1))
 	next_btn.pressed.connect(func() -> void: _cycle_god(is_left, 1))
 	nav.add_child(prev_btn)

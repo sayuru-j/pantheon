@@ -537,10 +537,11 @@ func _make_unit_slot_row(is_p1: bool, index: int) -> Dictionary:
 	armour_badge.add_theme_font_size_override("font_size", 10)
 	row.add_child(armour_badge)
 
-	var special_dot := Label.new()
-	special_dot.text = "●"
-	special_dot.add_theme_font_size_override("font_size", 10)
-	special_dot.add_theme_color_override("font_color", COLOR_GOLD)
+	var special_dot := Panel.new()
+	special_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	special_dot.custom_minimum_size = Vector2(5, 5)
+	special_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	special_dot.add_theme_stylebox_override("panel", _style_panel(COLOR_GOLD, COLOR_GOLD, 0, 3, 0, 0))
 	special_dot.visible = false
 	row.add_child(special_dot)
 
@@ -606,7 +607,7 @@ func _paint_unit_slot(
 	(row["name"] as Label).text = unit_name
 	root.tooltip_text = unit_name
 	(row["cost"] as Label).text = str(cost)
-	(row["special"] as Label).visible = has_special
+	(row["special"] as Control).visible = has_special
 
 	var armour_label: Label = row["armour"]
 	armour_label.text = _armour_short(armour)
