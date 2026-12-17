@@ -164,8 +164,6 @@ func build_summary_text() -> String:
 				mark,
 			]
 		)
-	lines.append("")
-	lines.append("[R] Rematch     [M] Main Menu     [C] Copy JSON Report")
 	return "\n".join(lines)
 
 

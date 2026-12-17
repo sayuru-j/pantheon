@@ -1,10 +1,11 @@
-[gd_scene load_steps=17 format=3 uid="uid://b8pantheonlane01"]
+[gd_scene load_steps=20 format=3 uid="uid://b8pantheonlane01"]
 
 [ext_resource type="Script" path="res://scripts/battle_arena.gd" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/base.gd" id="2_base"]
 [ext_resource type="Script" path="res://scripts/scenery.gd" id="3_scenery"]
 [ext_resource type="Script" path="res://scripts/match_hud.gd" id="4_match_hud"]
 [ext_resource type="Script" path="res://scripts/environment_mood_controller.gd" id="5_mood"]
+[ext_resource type="Shader" path="res://shaders/painterly_sky.gdshader" id="6_sky"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_Crimson"]
 albedo_color = Color(0.55, 0.1, 0.1, 1)
@@ -39,10 +40,17 @@ size = Vector3(0.28, 1.4, 0.28)
 [sub_resource type="BoxMesh" id="Mesh_Tower"]
 size = Vector3(0.7, 1.8, 0.7)
 
+[sub_resource type="ShaderMaterial" id="Mat_PainterlySky"]
+shader = ExtResource("6_sky")
+
+[sub_resource type="Sky" id="Sky_Painterly"]
+radiance_size = 0
+sky_material = SubResource("Mat_PainterlySky")
+
 [sub_resource type="Environment" id="Env_Arena"]
 resource_local_to_scene = true
-background_mode = 1
-background_color = Color(0.176471, 0.290196, 0.305882, 1)
+background_mode = 2
+sky = SubResource("Sky_Painterly")
 ambient_light_source = 2
 ambient_light_color = Color(0.176471, 0.290196, 0.305882, 1)
 ambient_light_sky_contribution = 0.0
@@ -51,16 +59,14 @@ reflected_light_source = 1
 tonemap_mode = 3
 tonemap_exposure = 1.0
 tonemap_white = 6.0
-ssao_enabled = true
 ssao_radius = 1.2
 ssao_intensity = 1.8
 ssao_power = 1.5
 ssao_light_affect = 0.22
-ssil_enabled = true
 ssil_radius = 3.0
 ssil_intensity = 0.7
-sdfgi_enabled = true
 sdfgi_cascades = 3
+sdfgi_read_sky_light = false
 sdfgi_use_occlusion = true
 sdfgi_bounce_feedback = 0.6
 sdfgi_energy = 0.85
@@ -74,10 +80,8 @@ fog_enabled = false
 
 [sub_resource type="CameraAttributesPractical" id="Camera_LaneFocus"]
 resource_local_to_scene = true
-dof_blur_far_enabled = true
 dof_blur_far_distance = 25.02
 dof_blur_far_transition = 14.0
-dof_blur_near_enabled = true
 dof_blur_near_distance = 15.94
 dof_blur_near_transition = 6.0
 dof_blur_amount = 0.08

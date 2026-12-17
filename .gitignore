@@ -2,7 +2,7 @@
 .godot/
 *.translation
 export.cfg
-export_presets.cfg
+*.apk
 *.tmp
 *.import
 .mono/

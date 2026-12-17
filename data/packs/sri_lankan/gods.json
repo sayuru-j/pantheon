@@ -3,6 +3,11 @@
     "god_id": "sri_lankan_kataragama",
     "display_name": "Kataragama",
     "mythology_pack_id": "sri_lankan",
+    "ui": {
+      "portrait": "ui/kataragama_card.jpg",
+      "emblem": "ui/kataragama_emblem.png",
+      "hud_panel": "ui/kataragama_hud.png"
+    },
     "tagline": "Fury, speed, and relentless flame.",
     "accent_color": "#c9382b"
   },
@@ -10,6 +15,11 @@
     "god_id": "sri_lankan_vibhishana",
     "display_name": "Vibhishana",
     "mythology_pack_id": "sri_lankan",
+    "ui": {
+      "portrait": "ui/vibhishana_card.jpg",
+      "emblem": "ui/vibhishana_emblem.png",
+      "hud_panel": "ui/vibhishana_hud.png"
+    },
     "tagline": "Order, patience, and an unbreakable wall.",
     "accent_color": "#e0c26b"
   }

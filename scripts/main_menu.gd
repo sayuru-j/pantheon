@@ -5,18 +5,23 @@ const MODE_VS_CPU: String = "vs_cpu"
 const MODE_LOCAL_2P: String = "local_2p"
 const MODE_CPU_VS_CPU: String = "cpu_vs_cpu"
 const BATTLE_SCENE: String = "res://scenes/battle_arena.tscn"
+const ART := preload("res://scripts/ui_art.gd")
+const TOUCH := preload("res://scripts/touch_layout.gd")
+const VALLEY := preload("res://ui/game/valley.jpg")
+const CREST := preload("res://ui/game/menu_title_crest.png")
+const MODE_ICONS := {
+	MODE_VS_CPU: preload("res://ui/game/menu_mode_1p_cpu.png"),
+	MODE_LOCAL_2P: preload("res://ui/game/menu_mode_2p_local.png"),
+	MODE_CPU_VS_CPU: preload("res://ui/game/menu_mode_sim_cpu.png")
+}
 
-const COLOR_BG_TOP: Color = Color(0.09, 0.08, 0.07, 1.0)
 const COLOR_BG_BOTTOM: Color = Color(0.05, 0.045, 0.04, 1.0)
-const COLOR_STONE: Color = Color(0.16, 0.14, 0.12, 0.92)
+const COLOR_STONE: Color = Color(0.11, 0.085, 0.072, 0.89)
 const COLOR_STONE_EDGE: Color = Color(0.32, 0.28, 0.22, 1.0)
 const COLOR_GOLD: Color = Color(0.86, 0.72, 0.38, 1.0)
 const COLOR_GOLD_DIM: Color = Color(0.55, 0.46, 0.28, 1.0)
 const COLOR_TEXT: Color = Color(0.93, 0.9, 0.84, 1.0)
 const COLOR_MUTED: Color = Color(0.68, 0.64, 0.56, 1.0)
-const COLOR_BTN: Color = Color(0.2, 0.17, 0.14, 1.0)
-const COLOR_BTN_ACTIVE: Color = Color(0.34, 0.26, 0.14, 1.0)
-const COLOR_BTN_HOVER: Color = Color(0.28, 0.23, 0.17, 1.0)
 
 var _gods: Array[Dictionary] = []
 var _left_index: int = 0
@@ -24,17 +29,12 @@ var _right_index: int = 1
 var _mode: String = MODE_VS_CPU
 
 var _mode_buttons: Dictionary = {}
-var _left_name_label: Label
-var _left_pack_label: Label
-var _left_tagline_label: Label
-var _left_accent: ColorRect
-var _right_name_label: Label
-var _right_pack_label: Label
-var _right_tagline_label: Label
-var _right_accent: ColorRect
+var _left_card: Dictionary
+var _right_card: Dictionary
 var _left_role_label: Label
 var _right_role_label: Label
 var _quit_button: Button
+var _safe_center: CenterContainer
 
 
 func _ready() -> void:
@@ -51,21 +51,24 @@ func _ready() -> void:
 func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-	var bg := ColorRect.new()
+	var bg := ART.image(Vector2.ZERO, VALLEY)
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = COLOR_BG_TOP
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
 	var gradient := ColorRect.new()
 	gradient.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	gradient.color = Color(COLOR_BG_BOTTOM.r, COLOR_BG_BOTTOM.g, COLOR_BG_BOTTOM.b, 0.55)
+	gradient.color = Color(COLOR_BG_BOTTOM.r, COLOR_BG_BOTTOM.g, COLOR_BG_BOTTOM.b, 0.31)
 	gradient.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(gradient)
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
+	if TOUCH.is_touch_device():
+		_safe_center = center
+		get_viewport().size_changed.connect(_fit_touch_menu)
+		_fit_touch_menu()
 
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(760, 0)
@@ -82,12 +85,18 @@ func _build_ui() -> void:
 	center.add_child(panel)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 22)
+	root.add_theme_constant_override("separation", 15)
 	panel.add_child(root)
 
+	var title_row := HBoxContainer.new()
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.add_theme_constant_override("separation", 14)
+	root.add_child(title_row)
+	title_row.add_child(ART.image(Vector2(64, 64), CREST))
 	var header := VBoxContainer.new()
 	header.add_theme_constant_override("separation", 4)
-	root.add_child(header)
+	header.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title_row.add_child(header)
 
 	var title := Label.new()
 	title.text = "PANTHEON: THE LANE BATTLE"
@@ -118,9 +127,9 @@ func _build_ui() -> void:
 	mode_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	mode_section.add_child(mode_row)
 
-	_mode_buttons[MODE_VS_CPU] = _make_mode_button("1P vs Adaptive CPU", MODE_VS_CPU)
-	_mode_buttons[MODE_LOCAL_2P] = _make_mode_button("2P Local (WASD vs Arrows)", MODE_LOCAL_2P)
-	_mode_buttons[MODE_CPU_VS_CPU] = _make_mode_button("CPU vs CPU (Sim Mode)", MODE_CPU_VS_CPU)
+	_mode_buttons[MODE_VS_CPU] = _make_mode_button("Player vs CPU", MODE_VS_CPU)
+	_mode_buttons[MODE_LOCAL_2P] = _make_mode_button("2P Local", MODE_LOCAL_2P)
+	_mode_buttons[MODE_CPU_VS_CPU] = _make_mode_button("CPU vs CPU", MODE_CPU_VS_CPU)
 	for key: String in [MODE_VS_CPU, MODE_LOCAL_2P, MODE_CPU_VS_CPU]:
 		mode_row.add_child(_mode_buttons[key])
 
@@ -139,13 +148,9 @@ func _build_ui() -> void:
 	matchup_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	matchup_section.add_child(matchup_row)
 
-	var left_card: Dictionary = _make_god_card(true)
-	matchup_row.add_child(left_card["root"])
-	_left_role_label = left_card["role"]
-	_left_name_label = left_card["name"]
-	_left_pack_label = left_card["pack"]
-	_left_tagline_label = left_card["tagline"]
-	_left_accent = left_card["accent"]
+	_left_card = _make_god_card(true)
+	matchup_row.add_child(_left_card["root"])
+	_left_role_label = _left_card["role"]
 
 	var vs_label := Label.new()
 	vs_label.text = "VS"
@@ -154,13 +159,9 @@ func _build_ui() -> void:
 	vs_label.add_theme_color_override("font_color", COLOR_GOLD)
 	matchup_row.add_child(vs_label)
 
-	var right_card: Dictionary = _make_god_card(false)
-	matchup_row.add_child(right_card["root"])
-	_right_role_label = right_card["role"]
-	_right_name_label = right_card["name"]
-	_right_pack_label = right_card["pack"]
-	_right_tagline_label = right_card["tagline"]
-	_right_accent = right_card["accent"]
+	_right_card = _make_god_card(false)
+	matchup_row.add_child(_right_card["root"])
+	_right_role_label = _right_card["role"]
 
 	var actions := VBoxContainer.new()
 	actions.add_theme_constant_override("separation", 10)
@@ -171,6 +172,8 @@ func _build_ui() -> void:
 	actions.add_child(start_btn)
 
 	_quit_button = _make_action_button("Quit", false)
+	_quit_button.custom_minimum_size.x = 112
+	_quit_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_quit_button.pressed.connect(_on_quit_pressed)
 	_quit_button.visible = not OS.has_feature("web")
 	actions.add_child(_quit_button)
@@ -179,7 +182,10 @@ func _build_ui() -> void:
 func _make_mode_button(label: String, mode_id: String) -> Button:
 	var btn := Button.new()
 	btn.text = label
-	btn.custom_minimum_size = Vector2(210, 40)
+	btn.icon = MODE_ICONS[mode_id]
+	btn.expand_icon = true
+	btn.add_theme_constant_override("icon_max_width", 27)
+	btn.custom_minimum_size = Vector2(210, 46)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(func() -> void:
 		_mode = mode_id
@@ -204,9 +210,17 @@ func _make_god_card(is_left: bool) -> Dictionary:
 	style.content_margin_bottom = 10
 	root.add_theme_stylebox_override("panel", style)
 
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 12)
+	root.add_child(body)
+	var portrait := ART.image(Vector2(102, 136))
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	body.add_child(portrait)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
-	root.add_child(col)
+	col.custom_minimum_size.x = 205
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(col)
 
 	var role := Label.new()
 	role.add_theme_font_size_override("font_size", 11)
@@ -251,6 +265,7 @@ func _make_god_card(is_left: bool) -> Dictionary:
 		"root": root,
 		"role": role,
 		"accent": accent,
+		"portrait": portrait,
 		"name": name_label,
 		"pack": pack,
 		"tagline": tagline,
@@ -261,7 +276,7 @@ func _make_small_button(text: String) -> Button:
 	var btn := Button.new()
 	btn.text = text
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(96, 28)
+	btn.custom_minimum_size = Vector2(96, 46 if TOUCH.is_touch_device() else 28)
 	_style_toggle_button(btn, false)
 	return btn
 
@@ -270,33 +285,15 @@ func _make_action_button(text: String, primary: bool) -> Button:
 	var btn := Button.new()
 	btn.text = text
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(0, 44 if primary else 36)
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = COLOR_BTN_ACTIVE if primary else COLOR_BTN
-	normal.border_color = COLOR_GOLD if primary else COLOR_STONE_EDGE
-	normal.set_border_width_all(2 if primary else 1)
-	normal.set_corner_radius_all(4)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = COLOR_BTN_HOVER
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", hover)
+	btn.custom_minimum_size = Vector2(0, 48 if TOUCH.is_touch_device() else (44 if primary else 36))
+	ART.button_skin(btn, primary)
 	btn.add_theme_color_override("font_color", COLOR_GOLD if primary else COLOR_TEXT)
 	btn.add_theme_font_size_override("font_size", 18 if primary else 14)
 	return btn
 
 
 func _style_toggle_button(btn: Button, active: bool) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = COLOR_BTN_ACTIVE if active else COLOR_BTN
-	normal.border_color = COLOR_GOLD if active else COLOR_STONE_EDGE
-	normal.set_border_width_all(2 if active else 1)
-	normal.set_corner_radius_all(4)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = COLOR_BTN_HOVER
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", hover)
-	btn.add_theme_stylebox_override("pressed", hover)
+	ART.button_skin(btn, active)
 	btn.add_theme_color_override("font_color", COLOR_GOLD if active else COLOR_TEXT)
 
 
@@ -336,20 +333,8 @@ func _refresh_role_labels() -> void:
 
 
 func _refresh_god_cards() -> void:
-	_apply_god_to_card(
-		_god_at(_left_index),
-		_left_name_label,
-		_left_pack_label,
-		_left_tagline_label,
-		_left_accent
-	)
-	_apply_god_to_card(
-		_god_at(_right_index),
-		_right_name_label,
-		_right_pack_label,
-		_right_tagline_label,
-		_right_accent
-	)
+	_apply_god_to_card(_god_at(_left_index), _left_card)
+	_apply_god_to_card(_god_at(_right_index), _right_card)
 
 
 func _god_at(index: int) -> Dictionary:
@@ -358,13 +343,15 @@ func _god_at(index: int) -> Dictionary:
 	return _gods[index]
 
 
-func _apply_god_to_card(
-	god: Dictionary,
-	name_label: Label,
-	pack_label: Label,
-	tagline_label: Label,
-	accent: ColorRect
-) -> void:
+func _apply_god_to_card(god: Dictionary, card: Dictionary) -> void:
+	var name_label: Label = card["name"]
+	var pack_label: Label = card["pack"]
+	var tagline_label: Label = card["tagline"]
+	var accent: ColorRect = card["accent"]
+	var portrait: TextureRect = card["portrait"]
+	var art := ART.pack_texture(god, "portrait")
+	portrait.texture = art if art != null else ART.pack_texture(god, "emblem")
+	portrait.visible = portrait.texture != null
 	if god.is_empty():
 		name_label.text = "—"
 		pack_label.text = "No gods found"
@@ -389,3 +376,12 @@ func _on_start_pressed() -> void:
 
 func _on_quit_pressed() -> void:
 	get_tree().quit()
+
+
+func _fit_touch_menu() -> void:
+	TOUCH.fit_safe_area(_safe_center)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		_on_quit_pressed()

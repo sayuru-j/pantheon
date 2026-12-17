@@ -83,6 +83,7 @@ func _load_pack_units(path: String) -> void:
 		var unit_id: String = String(entry.get("unit_id", ""))
 		if unit_id.is_empty():
 			continue
+		_resolve_pack_art(entry, path.get_base_dir())
 		units_by_id[unit_id] = entry
 
 
@@ -102,8 +103,19 @@ func _load_pack_gods(path: String) -> void:
 		var god_id: String = String(entry.get("god_id", ""))
 		if god_id.is_empty():
 			continue
+		_resolve_pack_art(entry, path.get_base_dir())
 		gods_by_id[god_id] = entry
 		gods_ordered.append(entry)
+
+
+func _resolve_pack_art(entry: Dictionary, directory: String) -> void:
+	var ui: Variant = entry.get("ui")
+	if not ui is Dictionary:
+		return
+	for key: String in ["portrait", "emblem", "hud_panel"]:
+		var value: Variant = ui.get(key)
+		if value is String and not value.is_empty() and not value.begins_with("res://"):
+			ui[key] = directory.path_join(value).simplify_path()
 
 
 func _read_json_array(path: String) -> Array[Dictionary]:

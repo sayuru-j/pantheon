@@ -64,7 +64,6 @@ func _apply_mood(blend: float) -> void:
 	_key_light.rotation_degrees = GOLDEN_ANGLE.lerp(TWILIGHT_ANGLE, blend)
 	_environment.ambient_light_color = GOLDEN_AMBIENT.lerp(TWILIGHT_AMBIENT, blend)
 	_environment.ambient_light_energy = lerpf(0.65, 0.92, blend)
-	_environment.background_color = _environment.ambient_light_color
 	RenderingServer.global_shader_parameter_set("twilight_amount", blend)
 	_scenery.set_lantern_mood(blend)
 

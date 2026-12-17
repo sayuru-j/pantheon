@@ -4,6 +4,8 @@ extends Node3D
 const UNIT_SCENE: PackedScene = preload("res://scenes/unit.tscn")
 const MAIN_MENU_SCENE: String = "res://scenes/main_menu.tscn"
 const SPAWN_STAGGER: float = 0.12
+const TOUCH := preload("res://scripts/touch_layout.gd")
+const UI_ART := preload("res://scripts/ui_art.gd")
 
 @export var lane_min_x: float = -16.0
 @export var lane_max_x: float = 16.0
@@ -53,6 +55,8 @@ var _pan_offset_x: float = 0.0
 var _zoom: float = 1.0
 var _display_pan: float = 0.0
 var _display_zoom: float = 1.0
+var _touch_mode := false
+var _lane_touches: Dictionary[int, Vector2] = {}
 var _battle_over: bool = false
 var _time_scale: float = 1.0
 var _left_units: Array[Dictionary] = []
@@ -61,8 +65,6 @@ var _left_god_id: String = "sri_lankan_kataragama"
 var _right_god_id: String = "sri_lankan_vibhishana"
 var _left_god_name: String = "Kataragama"
 var _right_god_name: String = "Vibhishana"
-var _left_accent: String = "#c9382b"
-var _right_accent: String = "#e0c26b"
 var _match_mode: String = "vs_cpu"
 
 var _wave_number: int = 1
@@ -79,7 +81,17 @@ var _spawn_stagger_timer: float = 0.0
 
 
 func _ready() -> void:
+	_touch_mode = TOUCH.is_touch_device()
 	_apply_match_config()
+	var renderer := RenderingServer.get_current_rendering_method()
+	if renderer == "forward_plus":
+		var environment: Environment = $WorldEnvironment.environment
+		environment.ssao_enabled = true
+		environment.ssil_enabled = true
+		environment.sdfgi_enabled = true
+	if renderer != "gl_compatibility":
+		_camera_focus.dof_blur_near_enabled = true
+		_camera_focus.dof_blur_far_enabled = true
 	_wave_timer = wave_interval
 	_p1_mana = starting_mana
 	_p2_mana = starting_mana
@@ -96,6 +108,13 @@ func _ready() -> void:
 	_copied_toast.visible = false
 	if _match_hud:
 		_match_hud.p1_unit_selected.connect(_on_p1_unit_selected)
+		_match_hud.apply_faction_art(DataLoader.get_god(_left_god_id), DataLoader.get_god(_right_god_id))
+		if _touch_mode:
+			_match_hud.p2_unit_selected.connect(_on_p2_unit_selected)
+			_match_hud.touch_action_requested.connect(_on_touch_action)
+			_match_hud.touch_speed_selected.connect(_set_time_scale)
+	if _touch_mode:
+		_build_touch_summary()
 	_set_time_scale(1.0)
 	_refresh_match_hud()
 
@@ -112,8 +131,6 @@ func _apply_match_config() -> void:
 	var right_god: Dictionary = DataLoader.get_god(_right_god_id)
 	_left_god_name = String(left_god.get("display_name", _left_god_id))
 	_right_god_name = String(right_god.get("display_name", _right_god_id))
-	_left_accent = String(left_god.get("accent_color", "#c9382b"))
-	_right_accent = String(right_god.get("accent_color", "#e0c26b"))
 
 
 func _exit_tree() -> void:
@@ -145,6 +162,12 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _touch_mode and event is InputEventScreenTouch and not event.pressed:
+		_lane_touches.erase(event.index)
+	elif _touch_mode and event is InputEventScreenDrag and _lane_touches.has(event.index):
+		_drag_lane(event.index, event.position)
+		get_viewport().set_input_as_handled()
+		return
 	# Use _input (not _unhandled_input) so arrow keys are not eaten by UI focus.
 	if event is InputEventMouseButton and event.pressed:
 		var mouse_button: InputEventMouseButton = event
@@ -200,8 +223,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		KEY_R:
 			if _battle_over:
-				Engine.time_scale = 1.0
-				get_tree().reload_current_scene()
+				_rematch()
 				get_viewport().set_input_as_handled()
 		KEY_C:
 			if _battle_over:
@@ -232,13 +254,63 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		KEY_TAB:
 			if not _battle_over and _match_mode != "cpu_vs_cpu":
-				_p2_is_cpu = not _p2_is_cpu
-				_refresh_match_hud()
+				_toggle_p2_cpu()
 				get_viewport().set_input_as_handled()
 		KEY_N:
 			if not _battle_over and not _wave_resolving:
 				_trigger_wave()
 				get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_lane_touches.clear()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and is_node_ready():
+		_return_to_main_menu()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _touch_mode or _battle_over:
+		return
+	if event is InputEventScreenTouch and event.pressed and not event.canceled:
+		_lane_touches[event.index] = event.position
+		get_viewport().set_input_as_handled()
+
+
+func _drag_lane(index: int, position_on_screen: Vector2) -> void:
+	var previous := _lane_touches[index]
+	_lane_touches[index] = position_on_screen
+	if _lane_touches.size() == 1:
+		if _is_pan_enabled():
+			var origin := _camera.unproject_position(Vector3.ZERO).x
+			var pixels_per_unit := absf(_camera.unproject_position(Vector3.RIGHT).x - origin)
+			_pan_offset_x -= (position_on_screen.x - previous.x) / maxf(pixels_per_unit, 1.0)
+			_clamp_pan_to_limit()
+	elif _lane_touches.size() == 2:
+		var fingers := _lane_touches.keys()
+		var other := _lane_touches[fingers[1] if index == fingers[0] else fingers[0]]
+		var old_distance := previous.distance_to(other)
+		var new_distance := position_on_screen.distance_to(other)
+		if old_distance > 8.0 and new_distance > 8.0:
+			_adjust_zoom(_zoom * (new_distance / old_distance - 1.0))
+
+
+func _on_touch_action(action: StringName) -> void:
+	match action:
+		&"next_wave":
+			if not _battle_over and not _wave_resolving:
+				_trigger_wave()
+		&"toggle_p2":
+			if not _battle_over and _match_mode != "cpu_vs_cpu":
+				_toggle_p2_cpu()
+		&"mood":
+			_mood.toggle_mood()
+		&"zoom_in":
+			_adjust_zoom(camera_zoom_step)
+		&"zoom_out":
+			_adjust_zoom(-camera_zoom_step)
+		&"menu":
+			_return_to_main_menu()
 
 
 func _disable_hud_focus() -> void:
@@ -542,6 +614,7 @@ func _on_base_destroyed(side_name: String) -> void:
 	if fallen == null or fallen.current_hp > 0 or fallen.is_alive:
 		return
 	_battle_over = true
+	_lane_touches.clear()
 	_wave_resolving = false
 	_spawn_queue.clear()
 	_clear_projectiles()
@@ -563,9 +636,60 @@ func _show_match_summary(winner_name: String) -> void:
 	if lines.size() > 1:
 		lines.remove_at(0)
 	_summary_body.text = "\n".join(lines)
-	_footer_label.text = "[R] Rematch     [M] Main Menu     [C] Copy JSON Report"
 	_copied_toast.visible = false
 	_victory_layer.visible = true
+
+
+func _build_touch_summary() -> void:
+	_footer_label.hide()
+	get_viewport().size_changed.connect(_fit_touch_summary)
+	_fit_touch_summary()
+
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_preset(Control.PRESET_CENTER)
+	scroll.offset_left = -340.0
+	scroll.offset_right = 340.0
+	scroll.offset_top = -200.0
+	scroll.offset_bottom = 195.0
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_victory_layer.add_child(scroll)
+	_summary_body.reparent(scroll, false)
+	_summary_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_summary_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_summary_body.add_theme_font_size_override("font_size", 16)
+
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 10)
+	actions.set_anchors_preset(Control.PRESET_CENTER)
+	actions.offset_left = -340.0
+	actions.offset_right = 340.0
+	actions.offset_top = 201.0
+	actions.offset_bottom = 249.0
+	_victory_layer.add_child(actions)
+	_add_summary_button(actions, "Rematch", _rematch)
+	_add_summary_button(actions, "Main Menu", _return_to_main_menu)
+	_add_summary_button(actions, "Copy Report", _copy_stats_json)
+	_copied_toast.offset_top = 254.0
+
+
+func _fit_touch_summary() -> void:
+	TOUCH.fit_safe_area(_victory_layer)
+
+
+func _add_summary_button(parent: Control, label: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = label
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(142, 48)
+	UI_ART.button_skin(button)
+	button.pressed.connect(action)
+	parent.add_child(button)
+
+
+func _rematch() -> void:
+	Engine.time_scale = 1.0
+	get_tree().reload_current_scene()
 
 
 func _return_to_main_menu() -> void:
@@ -605,8 +729,6 @@ func _refresh_match_hud() -> void:
 	_match_hud.refresh({
 		"left_god_name": _left_god_name,
 		"right_god_name": _right_god_name,
-		"left_accent": _left_accent,
-		"right_accent": _right_accent,
 		"left_hp": _left_base.current_hp if _left_base else 0,
 		"left_max_hp": _left_base.max_hp if _left_base else 1,
 		"right_hp": _right_base.current_hp if _right_base else 0,
@@ -630,6 +752,11 @@ func _refresh_match_hud() -> void:
 		"p1_budget": _p1_mana + income,
 		"p2_budget": _p2_mana + income,
 		"p1_clickable": not _p1_is_cpu and not _battle_over,
+		"p2_clickable": not _p2_is_cpu and not _battle_over,
+		"p2_can_toggle": _match_mode != "cpu_vs_cpu",
+		"p2_is_cpu": _p2_is_cpu,
+		"can_force_wave": not _wave_resolving,
+		"battle_over": _battle_over,
 		"controls_text": _controls_overlay_text(),
 	})
 
@@ -641,13 +768,16 @@ func _mode_hud_text() -> String:
 		"local_2p":
 			return "2P Local"
 		_:
-			return "P2: Adaptive CPU [Tab]" if _p2_is_cpu else "P2: Human [Tab]"
+			var control := "P2: Adaptive CPU" if _p2_is_cpu else "P2: Human"
+			return control if _touch_mode else control + " [Tab]"
 
 
 func _side_control_hint(is_p1: bool) -> String:
 	var is_cpu: bool = _p1_is_cpu if is_p1 else _p2_is_cpu
 	if is_cpu:
 		return "CPU"
+	if _touch_mode:
+		return "Tap"
 	return "W/S" if is_p1 else "Up/Down"
 
 
@@ -663,6 +793,17 @@ func _on_p1_unit_selected(index: int) -> void:
 func _set_time_scale(scale: float) -> void:
 	_time_scale = scale
 	Engine.time_scale = scale
+	_refresh_match_hud()
+
+
+func _on_p2_unit_selected(index: int) -> void:
+	if not _battle_over and not _p2_is_cpu and index >= 0 and index < _right_units.size():
+		_p2_selected_index = index
+		_refresh_match_hud()
+
+
+func _toggle_p2_cpu() -> void:
+	_p2_is_cpu = not _p2_is_cpu
 	_refresh_match_hud()
 
 
@@ -763,12 +904,13 @@ func _update_camera_pan(real_delta: float) -> void:
 	if Input.is_physical_key_pressed(KEY_D):
 		pan_input += 1.0
 
-	var mouse_pos: Vector2 = get_viewport().get_mouse_position()
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	if mouse_pos.x <= camera_edge_margin:
-		pan_input -= 1.0
-	elif mouse_pos.x >= viewport_size.x - camera_edge_margin:
-		pan_input += 1.0
+	if not _touch_mode:
+		var mouse_pos: Vector2 = get_viewport().get_mouse_position()
+		var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+		if mouse_pos.x <= camera_edge_margin:
+			pan_input -= 1.0
+		elif mouse_pos.x >= viewport_size.x - camera_edge_margin:
+			pan_input += 1.0
 
 	pan_input = clampf(pan_input, -1.0, 1.0)
 	if is_zero_approx(pan_input):
