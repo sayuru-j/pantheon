@@ -9,13 +9,12 @@ const SPAWN_STAGGER: float = 0.12
 @export var lane_max_x: float = 16.0
 @export var lane_half_width: float = 2.5
 
-@export_group("Camera — side view")
-@export var camera_position: Vector3 = Vector3(0.0, 8.5, 34.0)
-@export var camera_look_at: Vector3 = Vector3(0.0, 1.0, 0.0)
-@export var camera_fov: float = 48.0
+@export_group("Camera — diorama")
+@export var camera_position: Vector3 = Vector3(0.0, 31.0, 30.3)
+@export var camera_look_at: Vector3 = Vector3(0.0, 0.25, -1.5)
+@export var camera_fov: float = 40.0
 @export var camera_near: float = 0.1
-@export var camera_far: float = 2500.0
-@export var camera_dof_strength: float = 0.0
+@export var camera_far: float = 180.0
 
 @export_group("Camera — zoom / pan")
 @export var camera_zoom_min: float = 0.65
@@ -33,6 +32,8 @@ const SPAWN_STAGGER: float = 0.12
 @export var income_growth: int = 25
 
 @onready var _camera: Camera3D = $Camera3D
+@onready var _camera_focus := _camera.attributes as CameraAttributesPractical
+@onready var _mood: EnvironmentMoodController = $EnvironmentMoodController
 @onready var _left_spawn: Marker3D = $LeftSpawn
 @onready var _right_spawn: Marker3D = $RightSpawn
 @onready var _left_base: ArenaBase = $LeftBase
@@ -48,10 +49,10 @@ const SPAWN_STAGGER: float = 0.12
 var _match_stats: MatchStats = MatchStats.new()
 var _copied_toast_timer: float = 0.0
 
-var _camera_home: Vector3 = Vector3.ZERO
-var _look_at_home: Vector3 = Vector3.ZERO
 var _pan_offset_x: float = 0.0
 var _zoom: float = 1.0
+var _display_pan: float = 0.0
+var _display_zoom: float = 1.0
 var _battle_over: bool = false
 var _time_scale: float = 1.0
 var _left_units: Array[Dictionary] = []
@@ -79,16 +80,14 @@ var _spawn_stagger_timer: float = 0.0
 
 func _ready() -> void:
 	_apply_match_config()
-	_camera_home = camera_position
-	_look_at_home = camera_look_at
-	_zoom = 1.0
-	_pan_offset_x = 0.0
 	_wave_timer = wave_interval
 	_p1_mana = starting_mana
 	_p2_mana = starting_mana
 	_disable_hud_focus()
-	_apply_camera_attributes()
-	_setup_camera()
+	_camera.fov = camera_fov
+	_camera.near = camera_near
+	_camera.far = camera_far
+	_position_camera()
 	_cache_unit_lists()
 	_wire_bases()
 	_match_stats.reset()
@@ -122,12 +121,13 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	var real_delta := delta / maxf(Engine.time_scale, 0.001)
 	if not _battle_over and _is_pan_enabled():
-		_update_camera_pan(delta)
-	_setup_camera()
+		_update_camera_pan(real_delta)
+	_update_camera(real_delta)
 
 	if _copied_toast_timer > 0.0:
-		_copied_toast_timer = maxf(_copied_toast_timer - delta / maxf(Engine.time_scale, 0.001), 0.0)
+		_copied_toast_timer = maxf(_copied_toast_timer - real_delta, 0.0)
 		if _copied_toast_timer <= 0.0 and _copied_toast:
 			_copied_toast.visible = false
 
@@ -190,6 +190,9 @@ func _input(event: InputEvent) -> void:
 		KEY_H:
 			if _match_hud:
 				_match_hud.toggle_controls()
+			get_viewport().set_input_as_handled()
+		KEY_L:
+			_mood.toggle_mood()
 			get_viewport().set_input_as_handled()
 		KEY_M:
 			if _battle_over:
@@ -680,6 +683,7 @@ func _controls_overlay_text() -> String:
 	lines.append("N — Force next wave")
 	lines.append("Scroll — Zoom camera")
 	lines.append("A / D — Pan when zoomed")
+	lines.append("[L] Lighting Mood")
 	lines.append("Esc — Main menu")
 	if _battle_over:
 		lines.append("R — Rematch")
@@ -695,33 +699,31 @@ func _format_speed(scale: float) -> String:
 	return "%.1f" % scale
 
 
-func _setup_camera() -> void:
+func _update_camera(real_delta: float) -> void:
+	if is_equal_approx(_display_zoom, _zoom) and is_equal_approx(_display_pan, _pan_offset_x):
+		return
+	var response := 1.0 - exp(-14.0 * real_delta)
+	_display_zoom = lerpf(_display_zoom, _zoom, response)
+	_display_pan = lerpf(_display_pan, _pan_offset_x, response)
+	_position_camera()
+
+
+func _position_camera() -> void:
 	var home_offset: Vector3 = camera_position - camera_look_at
-	var zoomed_offset: Vector3 = home_offset / maxf(_zoom, 0.01)
-	var target := camera_look_at + Vector3(_pan_offset_x, 0.0, 0.0)
-	var pos := target + zoomed_offset
-	_camera.fov = camera_fov
-	_camera.near = camera_near
-	_camera.far = camera_far
-	_camera.position = pos
+	var target := camera_look_at + Vector3(_display_pan, 0.0, 0.0)
+	_camera.position = target + home_offset / maxf(_display_zoom, 0.01)
 	_camera.look_at(target, Vector3.UP)
+	_update_focus_band()
 
 
-func _apply_camera_attributes() -> void:
-	var attrs := CameraAttributesPractical.new()
-	if camera_dof_strength > 0.0:
-		attrs.dof_blur_far_enabled = true
-		attrs.dof_blur_near_enabled = true
-		attrs.dof_blur_amount = clampf(camera_dof_strength * 0.12, 0.0, 1.0)
-		attrs.dof_blur_far_distance = 24.0
-		attrs.dof_blur_far_transition = 16.0
-		attrs.dof_blur_near_distance = 2.0
-		attrs.dof_blur_near_transition = 2.5
-	else:
-		attrs.dof_blur_far_enabled = false
-		attrs.dof_blur_near_enabled = false
-		attrs.dof_blur_amount = 0.0
-	_camera.attributes = attrs
+func _update_focus_band() -> void:
+	# Camera-space depth keeps both ends of the lane sharp during horizontal pan.
+	var lane_y := _left_base.global_position.y
+	var extent := maxf(lane_half_width, ArenaBase.TARGET_FOOTPRINT * 0.5)
+	var front := Vector3(_display_pan, lane_y + ArenaBase.TARGET_HEIGHT, extent)
+	var back := Vector3(_display_pan, lane_y, -extent)
+	_camera_focus.dof_blur_near_distance = maxf(_camera.near, -_camera.to_local(front).z - 0.9)
+	_camera_focus.dof_blur_far_distance = -_camera.to_local(back).z + 2.0
 
 
 func _adjust_zoom(delta_zoom: float) -> void:
@@ -753,7 +755,7 @@ func _clamp_pan_to_limit() -> void:
 	_pan_offset_x = clampf(_pan_offset_x, -limit, limit)
 
 
-func _update_camera_pan(delta: float) -> void:
+func _update_camera_pan(real_delta: float) -> void:
 	var pan_input: float = 0.0
 	# A/D only — arrow keys reserved for P2 unit selection.
 	if Input.is_physical_key_pressed(KEY_A):
@@ -773,6 +775,5 @@ func _update_camera_pan(delta: float) -> void:
 		_clamp_pan_to_limit()
 		return
 
-	var real_delta: float = delta / maxf(Engine.time_scale, 0.001)
 	_pan_offset_x += pan_input * camera_pan_speed * real_delta
 	_clamp_pan_to_limit()

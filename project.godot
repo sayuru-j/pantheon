@@ -34,5 +34,14 @@ window/stretch/aspect="expand"
 
 [rendering]
 
+renderer/rendering_method="forward_plus"
+global_illumination/gi/use_half_resolution=true
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 anti_aliasing/quality/msaa_3d=2
+
+[shader_globals]
+
+twilight_amount={
+"type": "float",
+"value": 0.0
+}

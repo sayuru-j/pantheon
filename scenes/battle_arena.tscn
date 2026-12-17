@@ -1,31 +1,10 @@
-[gd_scene load_steps=22 format=3 uid="uid://b8pantheonlane01"]
+[gd_scene load_steps=17 format=3 uid="uid://b8pantheonlane01"]
 
 [ext_resource type="Script" path="res://scripts/battle_arena.gd" id="1_arena"]
 [ext_resource type="Script" path="res://scripts/base.gd" id="2_base"]
 [ext_resource type="Script" path="res://scripts/scenery.gd" id="3_scenery"]
 [ext_resource type="Script" path="res://scripts/match_hud.gd" id="4_match_hud"]
-
-[sub_resource type="StandardMaterial3D" id="Mat_Lane"]
-albedo_color = Color(0.55, 0.5, 0.42, 1)
-roughness = 0.85
-metallic = 0.05
-
-[sub_resource type="BoxMesh" id="Mesh_Lane"]
-size = Vector3(40, 0.25, 6)
-
-[sub_resource type="StandardMaterial3D" id="Mat_Border"]
-albedo_color = Color(0.32, 0.28, 0.24, 1)
-roughness = 0.9
-
-[sub_resource type="BoxMesh" id="Mesh_Border"]
-size = Vector3(40, 0.9, 0.45)
-
-[sub_resource type="StandardMaterial3D" id="Mat_Ground"]
-albedo_color = Color(0.22, 0.28, 0.2, 1)
-roughness = 1.0
-
-[sub_resource type="BoxMesh" id="Mesh_Ground"]
-size = Vector3(420, 0.15, 420)
+[ext_resource type="Script" path="res://scripts/environment_mood_controller.gd" id="5_mood"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_Crimson"]
 albedo_color = Color(0.55, 0.1, 0.1, 1)
@@ -60,41 +39,48 @@ size = Vector3(0.28, 1.4, 0.28)
 [sub_resource type="BoxMesh" id="Mesh_Tower"]
 size = Vector3(0.7, 1.8, 0.7)
 
-[sub_resource type="ProceduralSkyMaterial" id="SkyMat_Arena"]
-sky_top_color = Color(0.28, 0.52, 0.82, 1)
-sky_horizon_color = Color(0.72, 0.82, 0.92, 1)
-sky_curve = 0.12
-ground_bottom_color = Color(0.18, 0.22, 0.16, 1)
-ground_horizon_color = Color(0.55, 0.62, 0.48, 1)
-ground_curve = 0.08
-sun_angle_max = 45.0
-sun_curve = 0.12
-
-[sub_resource type="Sky" id="Sky_Arena"]
-sky_material = SubResource("SkyMat_Arena")
-
 [sub_resource type="Environment" id="Env_Arena"]
-background_mode = 2
-sky = SubResource("Sky_Arena")
-ambient_light_source = 3
-ambient_light_color = Color(0.85, 0.8, 0.72, 1)
-ambient_light_energy = 0.7
-tonemap_mode = 2
+resource_local_to_scene = true
+background_mode = 1
+background_color = Color(0.176471, 0.290196, 0.305882, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.176471, 0.290196, 0.305882, 1)
+ambient_light_sky_contribution = 0.0
+ambient_light_energy = 0.65
+reflected_light_source = 1
+tonemap_mode = 3
+tonemap_exposure = 1.0
+tonemap_white = 6.0
 ssao_enabled = true
 ssao_radius = 1.2
-ssao_intensity = 0.6
-glow_enabled = false
-fog_enabled = true
-fog_mode = 1
-fog_light_color = Color(0.68, 0.78, 0.88, 1)
-fog_sun_scatter = 0.2
-fog_density = 0.001
-fog_aerial_perspective = 0.45
-fog_sky_affect = 0.65
-fog_depth_curve = 0.85
-fog_depth_begin = 28.0
-fog_depth_end = 170.0
-fog_height_enabled = false
+ssao_intensity = 1.8
+ssao_power = 1.5
+ssao_light_affect = 0.22
+ssil_enabled = true
+ssil_radius = 3.0
+ssil_intensity = 0.7
+sdfgi_enabled = true
+sdfgi_cascades = 3
+sdfgi_use_occlusion = true
+sdfgi_bounce_feedback = 0.6
+sdfgi_energy = 0.85
+glow_enabled = true
+glow_normalized = true
+glow_intensity = 0.45
+glow_strength = 0.68
+glow_bloom = 0.25
+glow_hdr_threshold = 1.1
+fog_enabled = false
+
+[sub_resource type="CameraAttributesPractical" id="Camera_LaneFocus"]
+resource_local_to_scene = true
+dof_blur_far_enabled = true
+dof_blur_far_distance = 47.0
+dof_blur_far_transition = 14.0
+dof_blur_near_enabled = true
+dof_blur_near_distance = 37.54
+dof_blur_near_transition = 6.0
+dof_blur_amount = 0.08
 
 [node name="BattleArena" type="Node3D"]
 script = ExtResource("1_arena")
@@ -103,45 +89,29 @@ script = ExtResource("1_arena")
 environment = SubResource("Env_Arena")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.813798, -0.469846, 0.34202, 0, 0.587785, 0.809017, -0.581238, -0.658354, 0.478336, 8, 24, 12)
-light_color = Color(1, 0.93, 0.8, 1)
-light_energy = 1.2
+rotation = Vector3(-0.541052, 0.837758, 0)
+light_color = Color(1, 0.843137, 0.603922, 1)
+light_energy = 1.6
 shadow_enabled = true
 directional_shadow_mode = 1
-directional_shadow_max_distance = 140.0
+shadow_blur = 1.1
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 78.0
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.97437, 0.224951, 0, -0.224951, 0.97437, 0, 8.5, 34)
+transform = Transform3D(1, 0, 0, 0, 0.718875, -0.695139, 0, 0.695139, 0.718875, 0, 31, 30.3)
 projection = 0
-fov = 48.0
+fov = 40.0
 current = true
 near = 0.1
-far = 2500.0
+far = 180.0
+attributes = SubResource("Camera_LaneFocus")
 
 [node name="Scenery" type="Node3D" parent="."]
 script = ExtResource("3_scenery")
 
-[node name="Lane" type="Node3D" parent="."]
-
-[node name="GroundPlane" type="MeshInstance3D" parent="Lane"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
-mesh = SubResource("Mesh_Ground")
-surface_material_override/0 = SubResource("Mat_Ground")
-
-[node name="LanePath" type="MeshInstance3D" parent="Lane"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0)
-mesh = SubResource("Mesh_Lane")
-surface_material_override/0 = SubResource("Mat_Lane")
-
-[node name="BorderNorth" type="MeshInstance3D" parent="Lane"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 3.5)
-mesh = SubResource("Mesh_Border")
-surface_material_override/0 = SubResource("Mat_Border")
-
-[node name="BorderSouth" type="MeshInstance3D" parent="Lane"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, -3.5)
-mesh = SubResource("Mesh_Border")
-surface_material_override/0 = SubResource("Mat_Border")
+[node name="EnvironmentMoodController" type="Node3D" parent="."]
+script = ExtResource("5_mood")
 
 [node name="LeftBase" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.5, 0.25, 0)
