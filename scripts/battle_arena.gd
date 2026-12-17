@@ -10,9 +10,9 @@ const SPAWN_STAGGER: float = 0.12
 @export var lane_half_width: float = 2.5
 
 @export_group("Camera — diorama")
-@export var camera_position: Vector3 = Vector3(0.0, 31.0, 30.3)
-@export var camera_look_at: Vector3 = Vector3(0.0, 0.25, -1.5)
-@export var camera_fov: float = 40.0
+@export var camera_position: Vector3 = Vector3(0.0, 7.7, 19.3)
+@export var camera_look_at: Vector3 = Vector3(0.0, 0.25, 0.0)
+@export var camera_fov: float = 70.0
 @export var camera_near: float = 0.1
 @export var camera_far: float = 180.0
 

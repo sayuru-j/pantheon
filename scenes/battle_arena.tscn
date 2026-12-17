@@ -75,10 +75,10 @@ fog_enabled = false
 [sub_resource type="CameraAttributesPractical" id="Camera_LaneFocus"]
 resource_local_to_scene = true
 dof_blur_far_enabled = true
-dof_blur_far_distance = 47.0
+dof_blur_far_distance = 25.02
 dof_blur_far_transition = 14.0
 dof_blur_near_enabled = true
-dof_blur_near_distance = 37.54
+dof_blur_near_distance = 15.94
 dof_blur_near_transition = 6.0
 dof_blur_amount = 0.08
 
@@ -99,9 +99,9 @@ directional_shadow_blend_splits = true
 directional_shadow_max_distance = 78.0
 
 [node name="Camera3D" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.718875, -0.695139, 0, 0.695139, 0.718875, 0, 31, 30.3)
+transform = Transform3D(1, 0, 0, 0, 0.932909, -0.360112, 0, 0.360112, 0.932909, 0, 7.7, 19.3)
 projection = 0
-fov = 40.0
+fov = 70.0
 current = true
 near = 0.1
 far = 180.0
